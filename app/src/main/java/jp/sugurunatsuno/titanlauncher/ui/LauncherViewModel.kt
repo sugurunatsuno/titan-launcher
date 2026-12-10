@@ -155,17 +155,13 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     /** Clamps [index] into `0 until itemCount` (used by PgUp/PgDn/Home/End). */
     fun selectIndex(index: Int, itemCount: Int) {
-        _selectedIndex.value = index.coerceIn(0, (itemCount - 1).coerceAtLeast(0))
+        _selectedIndex.value = KeyboardNavigation.clampIndex(index, itemCount)
     }
 
     /** Moves the selection by [delta] rows with wrap-around (used by ↑/↓). */
     fun moveSelection(delta: Int, itemCount: Int) {
-        if (itemCount <= 0) {
-            _selectedIndex.value = 0
-            return
-        }
-        val wrapped = (_selectedIndex.value + delta) % itemCount
-        _selectedIndex.value = if (wrapped < 0) wrapped + itemCount else wrapped
+        _selectedIndex.value =
+            KeyboardNavigation.moveSelection(_selectedIndex.value, delta, itemCount)
     }
 
     fun updateSettings(transform: (LauncherSettings) -> LauncherSettings) {

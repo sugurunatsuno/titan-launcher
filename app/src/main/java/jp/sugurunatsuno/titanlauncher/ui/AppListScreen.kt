@@ -111,11 +111,13 @@ fun AppListScreen(
     // Optional: launch immediately when the search narrows to exactly one app.
     var lastAutoLaunchedQuery by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(filtered, query) {
-        if (settings.autoLaunchSingleMatch &&
-            settings.typeToSearch &&
-            query.isNotBlank() &&
-            filtered.size == 1 &&
-            lastAutoLaunchedQuery != query
+        if (KeyboardNavigation.shouldAutoLaunch(
+                autoLaunchSingleMatch = settings.autoLaunchSingleMatch,
+                typeToSearch = settings.typeToSearch,
+                query = query,
+                matchCount = filtered.size,
+                lastAutoLaunchedQuery = lastAutoLaunchedQuery,
+            )
         ) {
             lastAutoLaunchedQuery = query
             onLaunchApp(filtered[0])
