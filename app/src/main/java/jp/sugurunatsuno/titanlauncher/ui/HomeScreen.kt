@@ -19,6 +19,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -174,8 +176,13 @@ fun HomeScreen(
             }
 
             if (pinnedApps.isNotEmpty()) {
+                // Bounded but shrink-to-fit: a long list (or a large pinned font)
+                // scrolls here instead of pushing the Apps button off screen.
                 Column(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f, fill = false)
+                        .verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(settings.pinnedRowSpacingDp.dp),
                 ) {
                     pinnedApps.forEach { entry ->

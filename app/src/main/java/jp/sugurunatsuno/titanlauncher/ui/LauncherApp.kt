@@ -88,8 +88,8 @@ fun LauncherApp(viewModel: LauncherViewModel) {
                 onClose = { viewModel.goHome() },
                 onOpenSettings = { viewModel.openSettings() },
                 onLaunchApp = { entry ->
-                    viewModel.launchApp(entry)
-                    viewModel.goHome()
+                    // Stay on the list when the launch fails so the user can retry.
+                    if (viewModel.launchApp(entry)) viewModel.goHome()
                 },
                 onTogglePin = { entry -> viewModel.togglePinned(entry) },
                 onHideApp = { entry -> viewModel.toggleHidden(entry) },

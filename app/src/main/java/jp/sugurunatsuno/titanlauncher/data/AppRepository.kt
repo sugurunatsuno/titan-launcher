@@ -49,7 +49,14 @@ class AppRepository(
     /** Launchable apps, refreshed by [refreshApps] and the [LauncherApps.Callback]. */
     val apps: StateFlow<List<AppEntry>> = _apps.asStateFlow()
 
-    private val appsCallback = createCallback { scope?.launch { refreshApps() } }
+    private val appsCallback = createCallback {
+        scope?.launch {
+            // A package was added, changed or removed: drop icons decoded from
+            // the old one so the list cannot keep showing a stale icon.
+            AppIconCache.evictAll()
+            refreshApps()
+        }
+    }
 
     private val launcherApps: LauncherApps?
         get() = context.getSystemService(LauncherApps::class.java)

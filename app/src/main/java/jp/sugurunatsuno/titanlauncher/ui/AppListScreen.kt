@@ -4,7 +4,6 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.content.pm.LauncherApps
 import android.os.UserManager
-import android.util.LruCache
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -64,6 +63,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.graphics.drawable.toBitmap
 import jp.sugurunatsuno.titanlauncher.data.AppEntry
+import jp.sugurunatsuno.titanlauncher.data.AppIconCache
 import jp.sugurunatsuno.titanlauncher.data.AppSearch
 import jp.sugurunatsuno.titanlauncher.data.LauncherSettings
 import kotlinx.coroutines.Dispatchers
@@ -479,23 +479,20 @@ private fun AppListRow(
 @Composable
 private fun rememberAppIcon(entry: AppEntry): ImageBitmap? {
     val context = LocalContext.current
-    val state by produceState(initialValue = appIconCache.get(entry.key), entry.key) {
-        val cached = appIconCache.get(entry.key)
+    val state by produceState(initialValue = AppIconCache.get(entry.key), entry.key) {
+        val cached = AppIconCache.get(entry.key)
         if (cached != null) {
             value = cached
         } else {
             val decoded = withContext(Dispatchers.IO) { decodeAppIcon(context, entry) }
             if (decoded != null) {
-                appIconCache.put(entry.key, decoded)
+                AppIconCache.put(entry.key, decoded)
                 value = decoded
             }
         }
     }
     return state
 }
-
-/** Decoded launcher icons by [AppEntry.key], so scrolling never re-decodes. */
-private val appIconCache = LruCache<String, ImageBitmap>(64)
 
 private const val ICON_SIZE_PX = 96
 

@@ -17,6 +17,10 @@ import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
+/** Japanese date form (12月10日 (木)); other locales use the medium "MMM d (EEE)". */
+internal fun datePattern(locale: Locale): String =
+    if (locale.language == "ja") "M月d日 (EEE)" else "MMM d (EEE)"
+
 /**
  * The built-in widget block (SPEC Phase 2): clock, date and battery, stacked in
  * that order and each individually switchable.
@@ -40,7 +44,7 @@ internal fun BuiltInWidget(
         DateTimeFormatter.ofPattern("HH:mm", locale)
     }
     val dateFormatter = remember(locale) {
-        DateTimeFormatter.ofPattern("MMM d (EEE)", locale)
+        DateTimeFormatter.ofPattern(datePattern(locale), locale)
     }
     val clockSize = settings.widgetClockTextSizeSp
 

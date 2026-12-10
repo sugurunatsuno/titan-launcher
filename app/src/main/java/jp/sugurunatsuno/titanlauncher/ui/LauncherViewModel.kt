@@ -65,8 +65,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     /**
      * Wall-clock reading for the built-in clock/date widget. Advanced by
-     * [Intent.ACTION_TIME_TICK] (one tick per minute) and on resume, so the
-     * widget never needs its own timer.
+     * [Intent.ACTION_TIME_TICK] (one tick per minute), by a manual time or
+     * time-zone change, and on resume, so the widget never needs its own timer.
      */
     private val _now = MutableStateFlow(LocalDateTime.now())
     val now: StateFlow<LocalDateTime> = _now.asStateFlow()
@@ -77,7 +77,9 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     private val timeTickReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
-            if (intent?.action == Intent.ACTION_TIME_TICK) _now.value = LocalDateTime.now()
+            // Registered only for TIME_TICK / TIME_CHANGED / TIMEZONE_CHANGED:
+            // every one of them can make the shown clock or date stale.
+            _now.value = LocalDateTime.now()
         }
     }
 
@@ -100,7 +102,11 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         ContextCompat.registerReceiver(
             context,
             timeTickReceiver,
-            IntentFilter(Intent.ACTION_TIME_TICK),
+            IntentFilter().apply {
+                addAction(Intent.ACTION_TIME_TICK)
+                addAction(Intent.ACTION_TIME_CHANGED)
+                addAction(Intent.ACTION_TIMEZONE_CHANGED)
+            },
             ContextCompat.RECEIVER_NOT_EXPORTED,
         )
         ContextCompat.registerReceiver(
