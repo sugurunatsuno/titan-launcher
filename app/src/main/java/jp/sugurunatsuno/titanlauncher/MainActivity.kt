@@ -2,6 +2,7 @@ package jp.sugurunatsuno.titanlauncher
 
 import android.content.Intent
 import android.os.Bundle
+import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.fillMaxSize
@@ -11,6 +12,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.lifecycle.ViewModelProvider
 import jp.sugurunatsuno.titanlauncher.ui.HomeScreen
 import jp.sugurunatsuno.titanlauncher.ui.LauncherApp
+import jp.sugurunatsuno.titanlauncher.ui.LauncherScreen
 import jp.sugurunatsuno.titanlauncher.ui.LauncherViewModel
 import jp.sugurunatsuno.titanlauncher.ui.pinWallpaperToCentre
 
@@ -48,6 +50,26 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         launcherViewModel?.goHome()
+    }
+
+    /**
+     * Esc fallback for the physical keyboard. The screens handle Esc in
+     * `onPreviewKeyEvent` while one of their focusables owns the keyboard, but
+     * a key press that reaches the activity unhandled (nothing focused yet, or
+     * focus parked outside the launcher's nodes) would otherwise be dropped by
+     * the framework. Consume it here too: sub-screens clear the query and jump
+     * home, the home screen swallows it (SPEC: `Esc`/`◁` never leaves the
+     * launcher). Back (◁) is already covered by `BackHandler`.
+     */
+    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        if (keyCode == KeyEvent.KEYCODE_ESCAPE) {
+            val viewModel = launcherViewModel
+            if (viewModel != null && viewModel.screen.value != LauncherScreen.Home) {
+                viewModel.goHome()
+            }
+            return true
+        }
+        return super.onKeyDown(keyCode, event)
     }
 
     override fun onResume() {
