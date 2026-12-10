@@ -21,8 +21,9 @@ import jp.sugurunatsuno.titanlauncher.data.TextColorMode
  * Root composable: swaps between the home screen, the app list and settings
  * with no navigation animations (SPEC: ノーアニメーション). The plain
  * `when (screen)` branch is the whole transition: each screen is composed
- * directly, never wrapped in an animation. The system Back key (◁) returns to
- * the home screen from either sub-screen.
+ * directly, never wrapped in an animation. The system Back key (◁) is
+ * swallowed on the home screen and returns home (clearing the search query)
+ * from either sub-screen.
  */
 @Composable
 fun LauncherApp(viewModel: LauncherViewModel) {
@@ -60,8 +61,10 @@ fun LauncherApp(viewModel: LauncherViewModel) {
             lightColorScheme()
         },
     ) {
-        BackHandler(enabled = screen != LauncherScreen.Home) {
-            viewModel.goHome()
+        // Back (◁) on Home is swallowed; on sub-screens it clears the query and
+        // returns home immediately, same as Esc.
+        BackHandler {
+            if (screen != LauncherScreen.Home) viewModel.goHome()
         }
 
         when (screen) {
@@ -100,6 +103,8 @@ fun LauncherApp(viewModel: LauncherViewModel) {
                 viewModel = viewModel,
                 settings = settings,
                 allApps = allApps,
+                now = now,
+                batteryPercent = batteryPercent,
                 onClose = { viewModel.goHome() },
                 onOpenAppList = { viewModel.openAppList("") },
             )

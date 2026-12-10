@@ -11,7 +11,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -45,17 +45,35 @@ import jp.sugurunatsuno.titanlauncher.data.AppSearch
 import jp.sugurunatsuno.titanlauncher.data.LauncherSettings
 import jp.sugurunatsuno.titanlauncher.data.TextColorMode
 import jp.sugurunatsuno.titanlauncher.data.WidgetPosition
+import java.time.LocalDateTime
+
+/** Widget placements in the order the settings screen offers them. */
+private val WidgetPositions = listOf(
+    WidgetPosition.TOP_START,
+    WidgetPosition.TOP_CENTER,
+    WidgetPosition.BOTTOM_START,
+)
+
+/** Text-colour choices in the order the settings screen offers them. */
+private val TextColorModes = listOf(TextColorMode.WHITE, TextColorMode.BLACK)
 
 /**
  * Settings screen (SPEC Phase 2). Opened by long-pressing empty space on the
  * top screen, or from the app list. Every change is written to DataStore
- * immediately — there is no save button.
+ * immediately — there is no save button, and the widget block at the top of the
+ * 内蔵ウィジェット section re-renders as the controls move, so size, padding,
+ * placement and colour can be judged without leaving the screen.
+ *
+ * Slider drags update the preview on every tick but only persist on release
+ * ([SliderRow]), so a drag does not rewrite DataStore dozens of times.
  */
 @Composable
 fun SettingsScreen(
     viewModel: LauncherViewModel,
     settings: LauncherSettings,
     allApps: List<AppEntry>,
+    now: LocalDateTime,
+    batteryPercent: Int,
     onClose: () -> Unit,
     onOpenAppList: () -> Unit,
 ) {
@@ -63,10 +81,31 @@ fun SettingsScreen(
     val foreground = settings.foregroundColor()
     val focusRequester = remember { FocusRequester() }
     var confirmReset by remember { mutableStateOf(false) }
-    var manageVisibility by remember { mutableStateOf(false) }
+    var showAllApps by remember { mutableStateOf(false) }
+    var showAddPinned by remember { mutableStateOf(false) }
+
+    // Transient drag values for the built-in widget sliders. They keep the
+    // preview live while the thumb moves; the values clear once DataStore
+    // reports the persisted setting, so the preview never snaps back.
+    var previewClockSize by remember { mutableStateOf<Float?>(null) }
+    var previewPadding by remember { mutableStateOf<Int?>(null) }
+    LaunchedEffect(settings.widgetClockTextSizeSp) { previewClockSize = null }
+    LaunchedEffect(settings.widgetVerticalPaddingDp) { previewPadding = null }
+
+    val previewSettings = settings.copy(
+        widgetClockTextSizeSp = previewClockSize ?: settings.widgetClockTextSizeSp,
+        widgetVerticalPaddingDp = previewPadding ?: settings.widgetVerticalPaddingDp,
+    )
 
     val pinnedEntries = remember(allApps, settings.pinnedApps) {
         AppSearch.resolvePinned(allApps, settings.pinnedApps)
+    }
+    val pinnedKeys = remember(settings.pinnedApps) { settings.pinnedApps.toSet() }
+    val addCandidates = remember(allApps, pinnedKeys) {
+        allApps.filter { it.key !in pinnedKeys }
+    }
+    val hiddenEntries = remember(allApps, settings.hiddenApps) {
+        AppSearch.resolveKeys(allApps, settings.hiddenApps.toList()).sortedBy { it.label }
     }
 
     LaunchedEffect(Unit) { focusRequester.requestFocus() }
@@ -120,6 +159,21 @@ fun SettingsScreen(
             // ---- Built-in widgets ----
             item { SectionTitle("内蔵ウィジェット", foreground) }
             item {
+                Text(
+                    text = "プレビュー（ドラッグ中も即時反映、離すと保存）",
+                    fontSize = 12.sp,
+                    color = foreground.copy(alpha = 0.6f),
+                    modifier = Modifier.padding(bottom = 4.dp),
+                )
+            }
+            item {
+                WidgetPreview(
+                    settings = previewSettings,
+                    now = now,
+                    batteryPercent = batteryPercent,
+                )
+            }
+            item {
                 SwitchRow("時計を表示", settings.showClock, foreground) { checked ->
                     viewModel.updateSettings { it.copy(showClock = checked) }
                 }
@@ -138,14 +192,13 @@ fun SettingsScreen(
                 Column(Modifier.padding(vertical = 4.dp)) {
                     Text("配置", fontSize = 16.sp, color = foreground)
                     ChoiceRow(
-                        options = listOf(
-                            "上左" to (settings.widgetPosition == WidgetPosition.TOP_START),
-                            "上中央" to (settings.widgetPosition == WidgetPosition.TOP_CENTER),
-                            "下" to (settings.widgetPosition == WidgetPosition.BOTTOM_START),
-                        ),
+                        options = WidgetPositions.map { position ->
+                            widgetPositionLabel(position) to
+                                (settings.widgetPosition == position)
+                        },
                         foreground = foreground,
                         onSelect = { index ->
-                            val position = WidgetPosition.entries[index]
+                            val position = WidgetPositions[index]
                             viewModel.updateSettings { it.copy(widgetPosition = position) }
                         },
                     )
@@ -158,6 +211,7 @@ fun SettingsScreen(
                     valueRange = 24f..72f,
                     valueText = { "${it.toInt()}sp" },
                     foreground = foreground,
+                    onValueChange = { previewClockSize = it },
                 ) { value ->
                     viewModel.updateSettings { it.copy(widgetClockTextSizeSp = value) }
                 }
@@ -169,6 +223,7 @@ fun SettingsScreen(
                     valueRange = 0f..32f,
                     valueText = { "${it.toInt()}dp" },
                     foreground = foreground,
+                    onValueChange = { previewPadding = it.toInt() },
                 ) { value ->
                     viewModel.updateSettings { it.copy(widgetVerticalPaddingDp = value.toInt()) }
                 }
@@ -178,8 +233,7 @@ fun SettingsScreen(
             item { SectionTitle("固定アプリ", foreground) }
             item {
                 Text(
-                    text = "アプリ一覧で長押しすると固定／解除できます。" +
-                        "並び替えはここで行えます。",
+                    text = "アプリ一覧で長押ししても固定／解除できます。",
                     fontSize = 13.sp,
                     color = foreground.copy(alpha = 0.75f),
                     modifier = Modifier.padding(bottom = 4.dp),
@@ -215,14 +269,56 @@ fun SettingsScreen(
                 }
             }
             item {
-                Text(
-                    text = "アプリ一覧から選ぶ",
-                    fontSize = 16.sp,
-                    color = foreground,
+                Row(
                     modifier = Modifier
-                        .clickable { onOpenAppList() }
-                        .padding(vertical = 8.dp),
-                )
+                        .fillMaxWidth()
+                        .padding(vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = "固定アプリを追加",
+                        fontSize = 16.sp,
+                        color = foreground,
+                        modifier = Modifier.weight(1f),
+                    )
+                    SmallAction(if (showAddPinned) "閉じる" else "選ぶ", foreground) {
+                        showAddPinned = !showAddPinned
+                    }
+                }
+            }
+            if (showAddPinned) {
+                if (addCandidates.isEmpty()) {
+                    item {
+                        Text(
+                            text = "すべてのアプリが固定済みです",
+                            fontSize = 14.sp,
+                            color = foreground.copy(alpha = 0.6f),
+                            modifier = Modifier.padding(vertical = 4.dp),
+                        )
+                    }
+                } else {
+                    items(addCandidates, key = { "add:${it.key}" }) { entry ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { viewModel.togglePinned(entry) }
+                                .padding(vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = entry.label,
+                                fontSize = 15.sp,
+                                color = foreground,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Text(
+                                text = "＋ 固定",
+                                fontSize = 13.sp,
+                                color = foreground.copy(alpha = 0.75f),
+                            )
+                        }
+                    }
+                }
             }
             item {
                 SliderRow(
@@ -246,6 +342,16 @@ fun SettingsScreen(
                     viewModel.updateSettings { it.copy(pinnedRowSpacingDp = value.toInt()) }
                 }
             }
+            item {
+                Text(
+                    text = "アプリ一覧画面を開く",
+                    fontSize = 16.sp,
+                    color = foreground,
+                    modifier = Modifier
+                        .clickable { onOpenAppList() }
+                        .padding(vertical = 8.dp),
+                )
+            }
 
             // ---- App list ----
             item { SectionTitle("アプリ一覧", foreground) }
@@ -266,6 +372,41 @@ fun SettingsScreen(
                 }
             }
             item {
+                Text(
+                    text = "非表示アプリ（${hiddenEntries.size}件）",
+                    fontSize = 16.sp,
+                    color = foreground,
+                    modifier = Modifier.padding(top = 6.dp, bottom = 2.dp),
+                )
+            }
+            if (hiddenEntries.isEmpty()) {
+                item {
+                    Text(
+                        text = "非表示にしたアプリはありません",
+                        fontSize = 14.sp,
+                        color = foreground.copy(alpha = 0.6f),
+                        modifier = Modifier.padding(vertical = 4.dp),
+                    )
+                }
+            } else {
+                items(hiddenEntries, key = { "hidden:${it.key}" }) { entry ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = entry.label,
+                            fontSize = 15.sp,
+                            color = foreground.copy(alpha = 0.55f),
+                            modifier = Modifier.weight(1f),
+                        )
+                        SmallAction("再表示", foreground) { viewModel.toggleHidden(entry) }
+                    }
+                }
+            }
+            item {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -273,17 +414,17 @@ fun SettingsScreen(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        text = "非表示アプリの管理",
+                        text = "全アプリから非表示を選ぶ",
                         fontSize = 16.sp,
                         color = foreground,
                         modifier = Modifier.weight(1f),
                     )
-                    SmallAction(if (manageVisibility) "閉じる" else "管理する", foreground) {
-                        manageVisibility = !manageVisibility
+                    SmallAction(if (showAllApps) "閉じる" else "選ぶ", foreground) {
+                        showAllApps = !showAllApps
                     }
                 }
             }
-            if (manageVisibility) {
+            if (showAllApps) {
                 item {
                     Text(
                         text = "タップすると表示／非表示が切り替わります。" +
@@ -293,7 +434,7 @@ fun SettingsScreen(
                         modifier = Modifier.padding(bottom = 4.dp),
                     )
                 }
-                items(allApps, key = { "hidden:${it.key}" }) { entry ->
+                items(allApps, key = { "all:${it.key}" }) { entry ->
                     val hidden = entry.key in settings.hiddenApps
                     Row(
                         modifier = Modifier
@@ -327,13 +468,12 @@ fun SettingsScreen(
                 Column(Modifier.padding(vertical = 4.dp)) {
                     Text("テキスト色", fontSize = 16.sp, color = foreground)
                     ChoiceRow(
-                        options = listOf(
-                            "白" to (settings.textColorMode == TextColorMode.WHITE),
-                            "黒" to (settings.textColorMode == TextColorMode.BLACK),
-                        ),
+                        options = TextColorModes.map { mode ->
+                            textColorModeLabel(mode) to (settings.textColorMode == mode)
+                        },
                         foreground = foreground,
                         onSelect = { index ->
-                            val mode = TextColorMode.entries[index]
+                            val mode = TextColorModes[index]
                             viewModel.updateSettings { it.copy(textColorMode = mode) }
                         },
                     )
@@ -404,6 +544,8 @@ fun SettingsScreen(
                     modifier = Modifier
                         .clickable {
                             if (confirmReset) {
+                                previewClockSize = null
+                                previewPadding = null
                                 viewModel.resetSettings()
                                 confirmReset = false
                             } else {
@@ -423,6 +565,46 @@ fun SettingsScreen(
             }
         }
     }
+}
+
+/** Live rendering of the built-in widget block over a wallpaper-like backdrop. */
+@Composable
+private fun WidgetPreview(
+    settings: LauncherSettings,
+    now: LocalDateTime,
+    batteryPercent: Int,
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 128.dp)
+            .background(settings.previewBackdropColor())
+            .padding(horizontal = 8.dp),
+        contentAlignment = when (settings.widgetPosition) {
+            WidgetPosition.TOP_START -> Alignment.TopStart
+            WidgetPosition.TOP_CENTER -> Alignment.TopCenter
+            WidgetPosition.BOTTOM_START -> Alignment.BottomCenter
+        },
+    ) {
+        BuiltInWidget(
+            settings = settings,
+            now = now,
+            batteryPercent = batteryPercent,
+            foreground = settings.foregroundColor(),
+            shadow = settings.textShadow(),
+        )
+    }
+}
+
+private fun widgetPositionLabel(position: WidgetPosition): String = when (position) {
+    WidgetPosition.TOP_START -> "上左"
+    WidgetPosition.TOP_CENTER -> "上中央"
+    WidgetPosition.BOTTOM_START -> "下"
+}
+
+private fun textColorModeLabel(mode: TextColorMode): String = when (mode) {
+    TextColorMode.WHITE -> "白"
+    TextColorMode.BLACK -> "黒"
 }
 
 @Composable
@@ -460,8 +642,10 @@ private fun SwitchRow(
 }
 
 /**
- * Slider that only persists on release ([SliderRow] drags update local
- * state), so a drag does not rewrite DataStore on every tick.
+ * Slider that keeps the thumb local while dragging and persists only on release
+ * ([onValueChangeFinished]), so a drag does not rewrite DataStore on every tick.
+ * [onValueChange] receives the transient value for live previews (null-able
+ * callers ignore it).
  */
 @Composable
 private fun SliderRow(
@@ -470,6 +654,7 @@ private fun SliderRow(
     valueRange: ClosedFloatingPointRange<Float>,
     valueText: (Float) -> String,
     foreground: Color,
+    onValueChange: ((Float) -> Unit)? = null,
     onValueChangeFinished: (Float) -> Unit,
 ) {
     var local by remember(value) { mutableFloatStateOf(value) }
@@ -489,7 +674,10 @@ private fun SliderRow(
         }
         Slider(
             value = local,
-            onValueChange = { local = it },
+            onValueChange = {
+                local = it
+                onValueChange?.invoke(it)
+            },
             onValueChangeFinished = { onValueChangeFinished(local) },
             valueRange = valueRange,
             modifier = Modifier.fillMaxWidth(),

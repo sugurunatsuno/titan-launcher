@@ -29,10 +29,25 @@ fun LauncherSettings.textShadow(): Shadow {
     )
 }
 
-/** Solid panel colour for the settings screen, matched to the text mode. */
+/**
+ * Solid panel colour for the settings screen, matched to the text mode. The
+ * settings screen sits on an opaque dark (or light, in black-text mode) panel
+ * so its rows stay readable over any wallpaper.
+ */
 fun LauncherSettings.panelColor(): Color =
     if (textColorMode == TextColorMode.WHITE) {
-        Color(0xFF14181D).copy(alpha = 0.94f)
+        Color(0xFF14181D)
     } else {
-        Color(0xFFF4F4F2).copy(alpha = 0.96f)
+        Color(0xFFF4F4F2)
+    }
+
+/**
+ * Wallpaper-like backdrop behind the settings preview: dark behind white text,
+ * light behind black text, so the preview shows the real contrast.
+ */
+fun LauncherSettings.previewBackdropColor(): Color =
+    if (textColorMode == TextColorMode.WHITE) {
+        Color(0xFF2C3540)
+    } else {
+        Color(0xFFC9D3DA)
     }

@@ -39,15 +39,12 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import jp.sugurunatsuno.titanlauncher.data.AppEntry
 import jp.sugurunatsuno.titanlauncher.data.LauncherSettings
 import jp.sugurunatsuno.titanlauncher.data.WidgetPosition
 import java.time.LocalDateTime
-import java.time.format.DateTimeFormatter
-import java.util.Locale
 
 /** Vertical drag distance (upwards) that counts as an "open the app list" swipe. */
 private val SwipeUpThreshold = 48.dp
@@ -60,8 +57,8 @@ private val SwipeUpThreshold = 48.dp
  *   included) stays visible, and the wallpaper offsets are pinned to the centre
  *   on every entry to this screen.
  * - Long-pressing empty space opens the settings screen.
- * - Swiping up, tapping the Apps button, pressing ↓/Enter, or typing a
- *   printable character opens the app list (instantly, no animation).
+ * - Swiping up, tapping the Apps button, pressing ↑/↓/Enter, or typing an
+ *   alphanumeric character opens the app list (instantly, no animation).
  *
  * @param now wall clock owned by [LauncherViewModel] (ACTION_TIME_TICK).
  * @param batteryPercent battery level, -1 while unknown.
@@ -98,7 +95,8 @@ fun HomeScreen(
             .onPreviewKeyEvent { event ->
                 if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                 when (event.key) {
-                    Key.DirectionDown, Key.PageDown, Key.Enter, Key.NumPadEnter -> {
+                    Key.DirectionDown, Key.DirectionUp, Key.PageDown,
+                    Key.Enter, Key.NumPadEnter -> {
                         onOpenAppList("")
                         true
                     }
@@ -106,7 +104,7 @@ fun HomeScreen(
                     else -> {
                         if (!settings.typeToSearch) return@onPreviewKeyEvent false
                         val ch = event.utf16CodePoint
-                        if (ch > 0 && !Character.isISOControl(ch)) {
+                        if (KeyboardNavigation.isTypeToSearchChar(ch)) {
                             onOpenAppList(ch.toChar().toString())
                             true
                         } else {
@@ -143,7 +141,7 @@ fun HomeScreen(
                 .padding(horizontal = 20.dp),
         ) {
             val widget: @Composable () -> Unit = {
-                WidgetBlock(
+                BuiltInWidget(
                     settings = settings,
                     now = now,
                     batteryPercent = batteryPercent,
@@ -213,57 +211,6 @@ fun HomeScreen(
             } else {
                 Spacer(Modifier.height(16.dp))
             }
-        }
-    }
-}
-
-@Composable
-private fun WidgetBlock(
-    settings: LauncherSettings,
-    now: LocalDateTime,
-    batteryPercent: Int,
-    foreground: Color,
-    shadow: Shadow,
-) {
-    val locale = Locale.getDefault()
-    val clockFormatter = remember(locale) {
-        DateTimeFormatter.ofPattern("HH:mm", locale)
-    }
-    val dateFormatter = remember(locale) {
-        DateTimeFormatter.ofPattern("MMM d (EEE)", locale)
-    }
-    val clockSize = settings.widgetClockTextSizeSp
-
-    Column(
-        modifier = Modifier.padding(
-            top = settings.widgetVerticalPaddingDp.dp,
-            bottom = settings.widgetVerticalPaddingDp.dp,
-        ),
-    ) {
-        if (settings.showClock) {
-            Text(
-                text = clockFormatter.format(now),
-                fontSize = clockSize.sp,
-                fontWeight = FontWeight.Light,
-                color = foreground,
-                style = TextStyle(shadow = shadow),
-            )
-        }
-        if (settings.showDate) {
-            Text(
-                text = dateFormatter.format(now),
-                fontSize = (clockSize * 0.42f).coerceAtLeast(12f).sp,
-                color = foreground,
-                style = TextStyle(shadow = shadow),
-            )
-        }
-        if (settings.showBattery && batteryPercent >= 0) {
-            Text(
-                text = "バッテリー $batteryPercent%",
-                fontSize = (clockSize * 0.36f).coerceAtLeast(11f).sp,
-                color = foreground.copy(alpha = 0.9f),
-                style = TextStyle(shadow = shadow),
-            )
         }
     }
 }

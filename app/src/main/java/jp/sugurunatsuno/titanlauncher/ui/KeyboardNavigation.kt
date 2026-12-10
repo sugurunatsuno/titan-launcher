@@ -1,0 +1,47 @@
+package jp.sugurunatsuno.titanlauncher.ui
+
+/**
+ * Pure keyboard rules shared by the home and app-list screens. Kept free of
+ * Android/Compose types so wrap/clamp and single-match behaviour can be unit
+ * tested on the JVM (see KeyboardNavigationTest).
+ */
+object KeyboardNavigation {
+
+    /**
+     * Home type-to-search fires for ASCII letters and digits only (SPEC:
+     * 英数字). Symbols and controls stay available once the list is open.
+     */
+    fun isTypeToSearchChar(codePoint: Int): Boolean =
+        codePoint in 'a'.code..'z'.code ||
+            codePoint in 'A'.code..'Z'.code ||
+            codePoint in '0'.code..'9'.code
+
+    /** Clamps [index] into `0 until itemCount`; an empty list yields 0. */
+    fun clampIndex(index: Int, itemCount: Int): Int =
+        index.coerceIn(0, (itemCount - 1).coerceAtLeast(0))
+
+    /** Moves by [delta] rows with wrap-around; an empty list yields 0. */
+    fun moveSelection(current: Int, delta: Int, itemCount: Int): Int {
+        if (itemCount <= 0) return 0
+        val wrapped = (clampIndex(current, itemCount) + delta % itemCount) % itemCount
+        return if (wrapped < 0) wrapped + itemCount else wrapped
+    }
+
+    /**
+     * True when a narrowed search should launch its only match immediately.
+     * [lastAutoLaunchedQuery] prevents re-launching the same query (e.g. after
+     * returning from the launched app).
+     */
+    fun shouldAutoLaunch(
+        autoLaunchSingleMatch: Boolean,
+        typeToSearch: Boolean,
+        query: String,
+        matchCount: Int,
+        lastAutoLaunchedQuery: String?,
+    ): Boolean =
+        autoLaunchSingleMatch &&
+            typeToSearch &&
+            query.isNotBlank() &&
+            matchCount == 1 &&
+            query != lastAutoLaunchedQuery
+}

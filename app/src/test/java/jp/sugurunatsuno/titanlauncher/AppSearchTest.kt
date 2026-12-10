@@ -69,6 +69,15 @@ class AppSearchTest {
     }
 
     @Test
+    fun resolveKeysHandlesHiddenApps() {
+        assertEquals(
+            listOf(calc, phone),
+            AppSearch.resolveKeys(all, listOf(calc.key, phone.key)),
+        )
+        assertTrue(AppSearch.resolveKeys(all, emptyList()).isEmpty())
+    }
+
+    @Test
     fun keyIsStablePerUser() {
         val workPhone = phone.copy(userSerial = 10)
         assertEquals("10|com.example.dialer/DialerActivity", workPhone.key)
