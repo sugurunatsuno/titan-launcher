@@ -104,8 +104,8 @@ class SettingsRepository(context: Context) {
     suspend fun setShowAppIcons(visible: Boolean) =
         updateSettings { it.copy(showAppIcons = visible) }
 
-    suspend fun setScrimOpacity(opacity: Float) =
-        updateSettings { it.copy(scrimOpacity = opacity) }
+    suspend fun setScrimAlpha(alpha: Float) =
+        updateSettings { it.copy(scrimAlpha = alpha) }
 
     // ---- Appearance ----
 
@@ -147,7 +147,7 @@ class SettingsRepository(context: Context) {
             pinnedRowSpacingDp = this[PinnedRowSpacingKey] ?: defaults.pinnedRowSpacingDp,
             hiddenApps = this[HiddenAppsKey].orEmpty(),
             showAppIcons = this[ShowAppIconsKey] ?: defaults.showAppIcons,
-            scrimOpacity = this[ScrimOpacityKey] ?: defaults.scrimOpacity,
+            scrimAlpha = this[ScrimAlphaKey] ?: defaults.scrimAlpha,
             textColorMode = runCatching {
                 TextColorMode.valueOf(this[TextColorModeKey] ?: "")
             }.getOrDefault(defaults.textColorMode),
@@ -170,7 +170,7 @@ class SettingsRepository(context: Context) {
         this[PinnedRowSpacingKey] = settings.pinnedRowSpacingDp
         this[HiddenAppsKey] = settings.hiddenApps
         this[ShowAppIconsKey] = settings.showAppIcons
-        this[ScrimOpacityKey] = settings.scrimOpacity
+        this[ScrimAlphaKey] = settings.scrimAlpha
         this[TextColorModeKey] = settings.textColorMode.name
         this[ShadowStrengthKey] = settings.shadowStrength
         this[TypeToSearchKey] = settings.typeToSearch
@@ -190,7 +190,9 @@ class SettingsRepository(context: Context) {
         val PinnedRowSpacingKey = intPreferencesKey("pinned_row_spacing_dp")
         val HiddenAppsKey = stringSetPreferencesKey("hidden_apps")
         val ShowAppIconsKey = booleanPreferencesKey("show_app_icons")
-        val ScrimOpacityKey = floatPreferencesKey("scrim_opacity")
+        // Stored name predates the scrimAlpha rename; kept so existing installs
+        // keep their value.
+        val ScrimAlphaKey = floatPreferencesKey("scrim_opacity")
         val TextColorModeKey = stringPreferencesKey("text_color_mode")
         val ShadowStrengthKey = floatPreferencesKey("shadow_strength")
         val TypeToSearchKey = booleanPreferencesKey("type_to_search")

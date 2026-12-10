@@ -18,16 +18,21 @@ import jp.sugurunatsuno.titanlauncher.data.AppSearch
 import jp.sugurunatsuno.titanlauncher.data.TextColorMode
 
 /**
- * Root composable: swaps between the top screen, the app list and settings
- * with no navigation animations (SPEC: ノーアニメーション). The system Back
- * key (◁) returns to the top screen from either sub-screen.
+ * Root composable: swaps between the home screen, the app list and settings
+ * with no navigation animations (SPEC: ノーアニメーション). The plain
+ * `when (screen)` branch is the whole transition: each screen is composed
+ * directly, never wrapped in an animation. The system Back key (◁) returns to
+ * the home screen from either sub-screen.
  */
 @Composable
 fun LauncherApp(viewModel: LauncherViewModel) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val screen by viewModel.screen.collectAsStateWithLifecycle()
     val allApps by viewModel.allApps.collectAsStateWithLifecycle()
-    val initialQuery by viewModel.appListInitialQuery.collectAsStateWithLifecycle()
+    val query by viewModel.searchQuery.collectAsStateWithLifecycle()
+    val selectedIndex by viewModel.selectedIndex.collectAsStateWithLifecycle()
+    val now by viewModel.now.collectAsStateWithLifecycle()
+    val batteryPercent by viewModel.batteryPercent.collectAsStateWithLifecycle()
     val context = LocalContext.current
 
     // Status/navigation bar icon tint follows the text colour: dark icons on
@@ -55,37 +60,47 @@ fun LauncherApp(viewModel: LauncherViewModel) {
             lightColorScheme()
         },
     ) {
-        BackHandler(enabled = screen != LauncherScreen.TOP) {
-            viewModel.goTop()
+        BackHandler(enabled = screen != LauncherScreen.Home) {
+            viewModel.goHome()
         }
 
         when (screen) {
-            LauncherScreen.TOP -> TopScreen(
+            LauncherScreen.Home -> HomeScreen(
                 settings = settings,
                 pinnedApps = pinnedApps,
-                onOpenAppList = { viewModel.openAppList(it) },
+                now = now,
+                batteryPercent = batteryPercent,
+                onOpenAppList = { initialQuery -> viewModel.openAppList(initialQuery) },
                 onOpenSettings = { viewModel.openSettings() },
                 onLaunchApp = { entry -> AppLauncher.launch(context, entry) },
             )
 
-            LauncherScreen.APP_LIST -> AppListScreen(
+            LauncherScreen.AppList -> AppListScreen(
                 settings = settings,
                 allApps = allApps,
-                initialQuery = initialQuery,
-                onClose = { viewModel.goTop() },
+                query = query,
+                selectedIndex = selectedIndex,
+                onQueryChange = { viewModel.setSearchQuery(it) },
+                onSelectIndex = { index, itemCount -> viewModel.selectIndex(index, itemCount) },
+                onMoveSelection = { delta, itemCount ->
+                    viewModel.moveSelection(delta, itemCount)
+                },
+                onClose = { viewModel.goHome() },
                 onOpenSettings = { viewModel.openSettings() },
                 onLaunchApp = { entry ->
                     AppLauncher.launch(context, entry)
-                    viewModel.goTop()
+                    viewModel.goHome()
                 },
                 onTogglePin = { entry -> viewModel.togglePinned(entry) },
+                onHideApp = { entry -> viewModel.toggleHidden(entry) },
+                onShowAppInfo = { entry -> AppLauncher.openAppDetails(context, entry) },
             )
 
-            LauncherScreen.SETTINGS -> SettingsScreen(
+            LauncherScreen.Settings -> SettingsScreen(
                 viewModel = viewModel,
                 settings = settings,
                 allApps = allApps,
-                onClose = { viewModel.goTop() },
+                onClose = { viewModel.goHome() },
                 onOpenAppList = { viewModel.openAppList("") },
             )
         }

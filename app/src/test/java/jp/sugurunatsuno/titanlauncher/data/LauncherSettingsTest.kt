@@ -38,7 +38,7 @@ class LauncherSettingsTest {
         val defaults = LauncherSettings()
         assertEquals(emptySet<String>(), defaults.hiddenApps)
         assertTrue(defaults.showAppIcons)
-        assertEquals(0.78f, defaults.scrimOpacity, 0f)
+        assertEquals(0.78f, defaults.scrimAlpha, 0f)
     }
 
     @Test
@@ -157,9 +157,9 @@ class LauncherSettingsTest {
 
     @Test
     fun sanitizedClampsFractionsToUnitRange() {
-        val clamped = LauncherSettings(scrimOpacity = 1.7f, shadowStrength = -0.2f).sanitized()
+        val clamped = LauncherSettings(scrimAlpha = 1.7f, shadowStrength = -0.2f).sanitized()
 
-        assertEquals(1f, clamped.scrimOpacity, 0f)
+        assertEquals(1f, clamped.scrimAlpha, 0f)
         assertEquals(0f, clamped.shadowStrength, 0f)
     }
 

@@ -60,7 +60,7 @@ data class LauncherSettings(
     // App list
     val hiddenApps: Set<String> = emptySet(),
     val showAppIcons: Boolean = true,
-    val scrimOpacity: Float = 0.78f,
+    val scrimAlpha: Float = 0.78f,
 
     // Appearance
     val textColorMode: TextColorMode = TextColorMode.WHITE,
@@ -100,7 +100,7 @@ data class LauncherSettings(
      * never break layout. Fractions are documented as 0..1 in SPEC Phase 2.
      */
     fun sanitized(): LauncherSettings = copy(
-        scrimOpacity = scrimOpacity.coerceIn(0f, 1f),
+        scrimAlpha = scrimAlpha.coerceIn(0f, 1f),
         shadowStrength = shadowStrength.coerceIn(0f, 1f),
         widgetClockTextSizeSp = widgetClockTextSizeSp.coerceIn(24f, 72f),
         widgetVerticalPaddingDp = widgetVerticalPaddingDp.coerceIn(0, 32),

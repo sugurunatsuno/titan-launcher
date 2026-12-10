@@ -257,12 +257,12 @@ fun SettingsScreen(
             item {
                 SliderRow(
                     label = "暗幕の不透明度",
-                    value = settings.scrimOpacity,
+                    value = settings.scrimAlpha,
                     valueRange = 0f..1f,
                     valueText = { "${(it * 100).toInt()}%" },
                     foreground = foreground,
                 ) { value ->
-                    viewModel.updateSettings { it.copy(scrimOpacity = value) }
+                    viewModel.updateSettings { it.copy(scrimAlpha = value) }
                 }
             }
             item {

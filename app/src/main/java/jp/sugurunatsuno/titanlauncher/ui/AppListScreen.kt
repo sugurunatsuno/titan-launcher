@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
@@ -22,11 +21,12 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -36,14 +36,15 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.utf16CodePoint
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.key.utf16CodePoint
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
@@ -60,26 +61,31 @@ import jp.sugurunatsuno.titanlauncher.data.LauncherSettings
  * Physical-keyboard first: type-to-search (the focused query field, or the
  * root only while the field is unfocused), ↑/↓ (with wrap-around) and
  * PgUp/PgDn/Home/End move the selection, Enter launches, Esc returns to the
- * top screen. Screen switches are instant — no animations anywhere.
+ * home screen. Screen switches are instant — no animations anywhere.
  *
- * Long-pressing a row toggles its pinned state (SPEC Phase 2).
+ * The query and the selection index live in [LauncherViewModel]; this screen
+ * only renders them and forwards edits. Long-pressing a row opens the
+ * pin/unpin, hide and app-info menu (SPEC Phase 2).
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun AppListScreen(
     settings: LauncherSettings,
     allApps: List<AppEntry>,
-    initialQuery: String,
+    query: String,
+    selectedIndex: Int,
+    onQueryChange: (String) -> Unit,
+    onSelectIndex: (index: Int, itemCount: Int) -> Unit,
+    onMoveSelection: (delta: Int, itemCount: Int) -> Unit,
     onClose: () -> Unit,
     onOpenSettings: () -> Unit,
     onLaunchApp: (AppEntry) -> Unit,
     onTogglePin: (AppEntry) -> Unit,
+    onHideApp: (AppEntry) -> Unit,
+    onShowAppInfo: (AppEntry) -> Unit,
 ) {
     val foreground = settings.foregroundColor()
     val shadow = settings.textShadow()
-
-    var query by remember(initialQuery) { mutableStateOf(initialQuery) }
-    var selectedIndex by remember { mutableIntStateOf(0) }
 
     val visible = remember(allApps, settings.hiddenApps) {
         AppSearch.visibleApps(allApps, settings.hiddenApps)
@@ -87,8 +93,9 @@ fun AppListScreen(
     val filtered = remember(visible, query) { AppSearch.filter(visible, query) }
     val pinnedKeys = remember(settings.pinnedApps) { settings.pinnedApps.toSet() }
 
+    // Hiding an app (or narrowing the query) shrinks the list under the cursor.
     LaunchedEffect(filtered.size) {
-        selectedIndex = selectedIndex.coerceIn(0, (filtered.size - 1).coerceAtLeast(0))
+        onSelectIndex(selectedIndex, filtered.size)
     }
 
     // Keep the keyboard selection on screen (instant jump, no animation).
@@ -119,6 +126,7 @@ fun AppListScreen(
     val fieldFocusRequester = remember { FocusRequester() }
     var textFieldFocused by remember { mutableStateOf(false) }
 
+    // The search bar takes the keyboard as soon as the screen is shown.
     LaunchedEffect(Unit) {
         if (settings.typeToSearch) fieldFocusRequester.requestFocus()
         else rootFocusRequester.requestFocus()
@@ -126,30 +134,13 @@ fun AppListScreen(
 
     fun onNavigationKey(key: Key): Boolean {
         when (key) {
-            Key.DirectionDown -> {
-                if (filtered.isNotEmpty()) {
-                    selectedIndex = (selectedIndex + 1) % filtered.size
-                }
-            }
-            Key.DirectionUp -> {
-                if (filtered.isNotEmpty()) {
-                    selectedIndex = (selectedIndex - 1 + filtered.size) % filtered.size
-                }
-            }
-            Key.PageDown -> {
-                selectedIndex = (selectedIndex + 10)
-                    .coerceAtMost((filtered.size - 1).coerceAtLeast(0))
-            }
-            Key.PageUp -> {
-                selectedIndex = (selectedIndex - 10).coerceAtLeast(0)
-            }
-            Key.MoveHome -> selectedIndex = 0
-            Key.MoveEnd -> {
-                selectedIndex = (filtered.size - 1).coerceAtLeast(0)
-            }
-            Key.Enter, Key.NumPadEnter -> {
-                filtered.getOrNull(selectedIndex)?.let(onLaunchApp)
-            }
+            Key.DirectionDown -> onMoveSelection(1, filtered.size)
+            Key.DirectionUp -> onMoveSelection(-1, filtered.size)
+            Key.PageDown -> onSelectIndex(selectedIndex + 10, filtered.size)
+            Key.PageUp -> onSelectIndex(selectedIndex - 10, filtered.size)
+            Key.MoveHome -> onSelectIndex(0, filtered.size)
+            Key.MoveEnd -> onSelectIndex(filtered.size - 1, filtered.size)
+            Key.Enter, Key.NumPadEnter -> filtered.getOrNull(selectedIndex)?.let(onLaunchApp)
             Key.Escape -> onClose()
             else -> return false
         }
@@ -159,7 +150,7 @@ fun AppListScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.Black.copy(alpha = settings.scrimOpacity))
+            .background(Color.Black.copy(alpha = settings.scrimAlpha))
             .onPreviewKeyEvent { event ->
                 if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                 if (onNavigationKey(event.key)) return@onPreviewKeyEvent true
@@ -169,18 +160,14 @@ fun AppListScreen(
                 if (textFieldFocused) return@onPreviewKeyEvent false
                 when (event.key) {
                     Key.Backspace -> {
-                        if (query.isNotEmpty()) {
-                            query = query.dropLast(1)
-                            selectedIndex = 0
-                        }
+                        if (query.isNotEmpty()) onQueryChange(query.dropLast(1))
                         true
                     }
                     else -> {
                         if (!settings.typeToSearch) return@onPreviewKeyEvent true
                         val ch = event.utf16CodePoint
                         if (ch > 0 && !Character.isISOControl(ch)) {
-                            query += ch.toChar()
-                            selectedIndex = 0
+                            onQueryChange(query + ch.toChar())
                             true
                         } else {
                             false
@@ -211,10 +198,7 @@ fun AppListScreen(
                 ) {
                     BasicTextField(
                         value = query,
-                        onValueChange = { newValue ->
-                            query = newValue
-                            selectedIndex = 0
-                        },
+                        onValueChange = onQueryChange,
                         singleLine = true,
                         readOnly = !settings.typeToSearch,
                         textStyle = TextStyle(
@@ -292,18 +276,16 @@ fun AppListScreen(
                             foreground = foreground,
                             shadow = shadow,
                             onClick = { onLaunchApp(entry) },
-                            onLongClick = { onTogglePin(entry) },
+                            onTogglePin = { onTogglePin(entry) },
+                            onHide = { onHideApp(entry) },
+                            onShowAppInfo = { onShowAppInfo(entry) },
                         )
                     }
                 }
             }
 
             Text(
-                text = if (settings.typeToSearch) {
-                    "↑↓ 選択 ・ Enter 起動 ・ Esc トップへ ・ 長押しでピン留め"
-                } else {
-                    "↑↓ 選択 ・ Enter 起動 ・ Esc トップへ ・ 長押しでピン留め"
-                },
+                text = "↑↓ 選択 ・ Enter 起動 ・ Esc ホームへ ・ 長押しでメニュー",
                 color = foreground.copy(alpha = 0.55f),
                 fontSize = 11.sp,
                 style = TextStyle(shadow = shadow),
@@ -321,45 +303,78 @@ private fun AppListRow(
     isPinned: Boolean,
     showIcon: Boolean,
     foreground: Color,
-    shadow: androidx.compose.ui.graphics.Shadow,
+    shadow: Shadow,
     onClick: () -> Unit,
-    onLongClick: () -> Unit,
+    onTogglePin: () -> Unit,
+    onHide: () -> Unit,
+    onShowAppInfo: () -> Unit,
 ) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(
-                if (isSelected) foreground.copy(alpha = 0.18f) else Color.Transparent,
-            )
-            .combinedClickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                onClick = onClick,
-                onLongClick = onLongClick,
-            )
-            .padding(horizontal = 8.dp, vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        if (showIcon) {
-            val icon = rememberAppIcon(entry)
-            if (icon != null) {
-                Image(
-                    bitmap = icon,
-                    contentDescription = null,
-                    modifier = Modifier.size(28.dp),
+    var menuExpanded by remember { mutableStateOf(false) }
+
+    Box {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(
+                    if (isSelected) foreground.copy(alpha = 0.18f) else Color.Transparent,
                 )
-                Spacer(Modifier.width(10.dp))
+                .combinedClickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = onClick,
+                    onLongClick = { menuExpanded = true },
+                )
+                .padding(horizontal = 8.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (showIcon) {
+                val icon = rememberAppIcon(entry)
+                if (icon != null) {
+                    Image(
+                        bitmap = icon,
+                        contentDescription = null,
+                        modifier = Modifier.size(28.dp),
+                    )
+                    Spacer(Modifier.width(10.dp))
+                }
             }
+            Text(
+                text = if (isPinned) "★ ${entry.label}" else entry.label,
+                color = foreground,
+                fontSize = 17.sp,
+                style = TextStyle(shadow = shadow),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false),
+            )
         }
-        Text(
-            text = if (isPinned) "★ ${entry.label}" else entry.label,
-            color = foreground,
-            fontSize = 17.sp,
-            style = TextStyle(shadow = shadow),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f, fill = false),
-        )
+
+        DropdownMenu(
+            expanded = menuExpanded,
+            onDismissRequest = { menuExpanded = false },
+        ) {
+            DropdownMenuItem(
+                text = { Text(if (isPinned) "ピン留め解除" else "ピン留め") },
+                onClick = {
+                    menuExpanded = false
+                    onTogglePin()
+                },
+            )
+            DropdownMenuItem(
+                text = { Text("非表示") },
+                onClick = {
+                    menuExpanded = false
+                    onHide()
+                },
+            )
+            DropdownMenuItem(
+                text = { Text("アプリ情報") },
+                onClick = {
+                    menuExpanded = false
+                    onShowAppInfo()
+                },
+            )
+        }
     }
 }
 

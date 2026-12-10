@@ -1,13 +1,13 @@
 package jp.sugurunatsuno.titanlauncher.ui
 
-import android.content.BroadcastReceiver
-import android.content.Context
-import android.content.Intent
-import android.content.IntentFilter
-import android.os.BatteryManager
+import android.app.WallpaperManager
+import android.view.View
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -21,27 +21,23 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.foundation.focusable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.utf16CodePoint
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.input.key.utf16CodePoint
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -49,24 +45,34 @@ import androidx.compose.ui.unit.sp
 import jp.sugurunatsuno.titanlauncher.data.AppEntry
 import jp.sugurunatsuno.titanlauncher.data.LauncherSettings
 import jp.sugurunatsuno.titanlauncher.data.WidgetPosition
-import kotlinx.coroutines.delay
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
+/** Vertical drag distance (upwards) that counts as an "open the app list" swipe. */
+private val SwipeUpThreshold = 48.dp
+
 /**
- * Minimal top screen (SPEC Phase 1): the wallpaper is the centrepiece, only
- * the built-in widgets, pinned apps and the Apps trigger are drawn.
+ * Minimal home screen (SPEC Phase 1): the wallpaper is the centrepiece, only
+ * the built-in widgets, the pinned apps and the Apps trigger are drawn on top.
  *
+ * - The root is [Color.Transparent] so the system wallpaper (live wallpapers
+ *   included) stays visible, and the wallpaper offsets are pinned to the centre
+ *   on every entry to this screen.
  * - Long-pressing empty space opens the settings screen.
- * - Any printable physical-key press opens the app list with that character
- *   already typed in (type-to-search); ↓/Enter open it empty.
+ * - Swiping up, tapping the Apps button, pressing ↓/Enter, or typing a
+ *   printable character opens the app list (instantly, no animation).
+ *
+ * @param now wall clock owned by [LauncherViewModel] (ACTION_TIME_TICK).
+ * @param batteryPercent battery level, -1 while unknown.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun TopScreen(
+fun HomeScreen(
     settings: LauncherSettings,
     pinnedApps: List<AppEntry>,
+    now: LocalDateTime,
+    batteryPercent: Int,
     onOpenAppList: (initialQuery: String) -> Unit,
     onOpenSettings: () -> Unit,
     onLaunchApp: (AppEntry) -> Unit,
@@ -74,22 +80,19 @@ fun TopScreen(
     val foreground = settings.foregroundColor()
     val shadow = settings.textShadow()
     val focusRequester = remember { FocusRequester() }
+    val view = LocalView.current
+    val swipeUpThresholdPx = with(LocalDensity.current) { SwipeUpThreshold.toPx() }
 
     LaunchedEffect(Unit) { focusRequester.requestFocus() }
 
-    var now by remember { mutableStateOf(LocalDateTime.now()) }
-    LaunchedEffect(Unit) {
-        while (true) {
-            now = LocalDateTime.now()
-            delay(1_000)
-        }
-    }
-
-    val batteryPercent = rememberBatteryPercent()
+    // Wallpaper is shown through the window (windowShowWallpaper="true"); keep
+    // it centred so the layout above never scrolls the picture.
+    LaunchedEffect(view) { pinWallpaperToCentre(view) }
 
     Box(
         modifier = Modifier
             .fillMaxSize()
+            .background(Color.Transparent)
             .focusRequester(focusRequester)
             .focusable()
             .onPreviewKeyEvent { event ->
@@ -99,7 +102,7 @@ fun TopScreen(
                         onOpenAppList("")
                         true
                     }
-                    Key.Escape -> true // Already on top; swallow.
+                    Key.Escape -> true // Already on the home screen; swallow.
                     else -> {
                         if (!settings.typeToSearch) return@onPreviewKeyEvent false
                         val ch = event.utf16CodePoint
@@ -110,6 +113,20 @@ fun TopScreen(
                             false
                         }
                     }
+                }
+            }
+            .pointerInput(swipeUpThresholdPx) {
+                var dragged = 0f
+                detectVerticalDragGestures(
+                    onDragStart = { dragged = 0f },
+                    onDragCancel = { dragged = 0f },
+                    onDragEnd = {
+                        if (dragged <= -swipeUpThresholdPx) onOpenAppList("")
+                        dragged = 0f
+                    },
+                ) { change, dragAmount ->
+                    change.consume()
+                    dragged += dragAmount
                 }
             }
             .combinedClickable(
@@ -251,33 +268,17 @@ private fun WidgetBlock(
     }
 }
 
-/** Battery level in percent (or -1 until the sticky broadcast is read). */
-@Composable
-private fun rememberBatteryPercent(): Int {
-    val context = LocalContext.current
-    var percent by remember { mutableIntStateOf(-1) }
-
-    DisposableEffect(context) {
-        fun read(intent: Intent?) {
-            if (intent == null) return
-            val level = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
-            val scale = intent.getIntExtra(BatteryManager.EXTRA_SCALE, 100)
-            if (level >= 0 && scale > 0) percent = level * 100 / scale
-        }
-
-        val receiver = object : BroadcastReceiver() {
-            override fun onReceive(context: Context?, intent: Intent?) = read(intent)
-        }
-        val filter = IntentFilter(Intent.ACTION_BATTERY_CHANGED)
-        read(context.registerReceiver(null, filter)) // sticky current value
-        context.registerReceiver(receiver, filter)
-        onDispose {
-            try {
-                context.unregisterReceiver(receiver)
-            } catch (e: IllegalArgumentException) {
-                // Already unregistered; ignore.
-            }
-        }
+/**
+ * Pins the wallpaper to its centre (0.5, 0.5) — SPEC Phase 1. Live wallpapers
+ * may ignore or reject offsets; failure here must never break the home screen.
+ */
+fun pinWallpaperToCentre(view: View) {
+    try {
+        val wallpaperManager =
+            view.context.getSystemService(WallpaperManager::class.java) ?: return
+        val token = view.windowToken ?: return
+        wallpaperManager.setWallpaperOffsets(token, 0.5f, 0.5f)
+    } catch (e: Exception) {
+        // Best-effort only (see KDoc).
     }
-    return percent
 }

@@ -12,4 +12,11 @@ object AppLauncher {
     /** Returns true when a launch intent was handed to the system. */
     fun launch(context: Context, entry: AppEntry): Boolean =
         AppRepository(context).launchApp(entry)
+
+    /**
+     * Opens the system App Info screen for [entry] (app-list row menu). The
+     * implementation lives in [AppRepository.openAppDetails].
+     */
+    fun openAppDetails(context: Context, entry: AppEntry): Boolean =
+        AppRepository(context).openAppDetails(entry)
 }

@@ -1,6 +1,12 @@
 package jp.sugurunatsuno.titanlauncher.ui
 
 import android.app.Application
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.os.BatteryManager
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import jp.sugurunatsuno.titanlauncher.data.AppEntry
@@ -15,16 +21,21 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.time.LocalDateTime
 
 /** Internal screens (no NavHost, so switches are instant and animation-free). */
 enum class LauncherScreen {
-    TOP,
-    APP_LIST,
-    SETTINGS,
+    Home,
+    AppList,
+    Settings,
 }
 
 /**
- * Owns the settings flow, the (re)loadable app list and screen navigation.
+ * Owns the settings flow, the (re)loadable app list, screen navigation and the
+ * small amount of UI state shared across screens: the search query, the list
+ * selection index, and the clock/date + battery readings shown by the built-in
+ * widget.
+ *
  * Acquiring the app list happens on [Dispatchers.IO]; [LauncherApps.Callback]
  * changes from the system reload it (see [AppRepository.startObserving]).
  */
@@ -41,17 +52,69 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     val allApps: StateFlow<List<AppEntry>> = appRepository.apps
 
-    private val _screen = MutableStateFlow(LauncherScreen.TOP)
+    private val _screen = MutableStateFlow(LauncherScreen.Home)
     val screen: StateFlow<LauncherScreen> = _screen.asStateFlow()
 
-    private val _appListInitialQuery = MutableStateFlow("")
-    val appListInitialQuery: StateFlow<String> = _appListInitialQuery.asStateFlow()
+    /** Type-to-search query; cleared whenever the home screen is shown again. */
+    private val _searchQuery = MutableStateFlow("")
+    val searchQuery: StateFlow<String> = _searchQuery.asStateFlow()
+
+    /** Keyboard selection index into the (already filtered) app list. */
+    private val _selectedIndex = MutableStateFlow(0)
+    val selectedIndex: StateFlow<Int> = _selectedIndex.asStateFlow()
+
+    /**
+     * Wall-clock reading for the built-in clock/date widget. Advanced by
+     * [Intent.ACTION_TIME_TICK] (one tick per minute) and on resume, so the
+     * widget never needs its own timer.
+     */
+    private val _now = MutableStateFlow(LocalDateTime.now())
+    val now: StateFlow<LocalDateTime> = _now.asStateFlow()
+
+    /** Battery level in percent, or -1 until the sticky broadcast is read. */
+    private val _batteryPercent = MutableStateFlow(-1)
+    val batteryPercent: StateFlow<Int> = _batteryPercent.asStateFlow()
+
+    private val timeTickReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action == Intent.ACTION_TIME_TICK) _now.value = LocalDateTime.now()
+        }
+    }
+
+    private val batteryReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action != Intent.ACTION_BATTERY_CHANGED) return
+            val level = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
+            val scale = intent.getIntExtra(BatteryManager.EXTRA_SCALE, 100)
+            if (level >= 0 && scale > 0) _batteryPercent.value = level * 100 / scale
+        }
+    }
 
     init {
         appRepository.startObserving()
+        val context = getApplication<Application>().applicationContext
+        // ACTION_TIME_TICK is only deliverable to runtime receivers (a manifest
+        // receiver would never see it), so it is registered for the ViewModel's
+        // lifetime. BATTERY_CHANGED is sticky: registering also reports the
+        // current level straight away.
+        ContextCompat.registerReceiver(
+            context,
+            timeTickReceiver,
+            IntentFilter(Intent.ACTION_TIME_TICK),
+            ContextCompat.RECEIVER_NOT_EXPORTED,
+        )
+        ContextCompat.registerReceiver(
+            context,
+            batteryReceiver,
+            IntentFilter(Intent.ACTION_BATTERY_CHANGED),
+            ContextCompat.RECEIVER_NOT_EXPORTED,
+        )
     }
 
     override fun onCleared() {
+        val context = getApplication<Application>().applicationContext
+        runCatching { context.unregisterReceiver(timeTickReceiver) }
+        runCatching { context.unregisterReceiver(batteryReceiver) }
         appRepository.stopObserving()
         super.onCleared()
     }
@@ -62,18 +125,47 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    fun goTop() {
-        _appListInitialQuery.value = ""
-        _screen.value = LauncherScreen.TOP
+    /** Re-reads the wall clock after a pause so a stale time is never shown. */
+    fun refreshClock() {
+        _now.value = LocalDateTime.now()
     }
 
+    fun goHome() {
+        _searchQuery.value = ""
+        _selectedIndex.value = 0
+        _screen.value = LauncherScreen.Home
+    }
+
+    /** Opens the app list, optionally with a type-to-search query already typed. */
     fun openAppList(initialQuery: String = "") {
-        _appListInitialQuery.value = initialQuery
-        _screen.value = LauncherScreen.APP_LIST
+        _searchQuery.value = initialQuery
+        _selectedIndex.value = 0
+        _screen.value = LauncherScreen.AppList
     }
 
     fun openSettings() {
-        _screen.value = LauncherScreen.SETTINGS
+        _screen.value = LauncherScreen.Settings
+    }
+
+    /** Replaces the query; the selection restarts at the top of the results. */
+    fun setSearchQuery(query: String) {
+        _searchQuery.value = query
+        _selectedIndex.value = 0
+    }
+
+    /** Clamps [index] into `0 until itemCount` (used by PgUp/PgDn/Home/End). */
+    fun selectIndex(index: Int, itemCount: Int) {
+        _selectedIndex.value = index.coerceIn(0, (itemCount - 1).coerceAtLeast(0))
+    }
+
+    /** Moves the selection by [delta] rows with wrap-around (used by ↑/↓). */
+    fun moveSelection(delta: Int, itemCount: Int) {
+        if (itemCount <= 0) {
+            _selectedIndex.value = 0
+            return
+        }
+        val wrapped = (_selectedIndex.value + delta) % itemCount
+        _selectedIndex.value = if (wrapped < 0) wrapped + itemCount else wrapped
     }
 
     fun updateSettings(transform: (LauncherSettings) -> LauncherSettings) {
