@@ -146,11 +146,16 @@ class AppRepository(
      * Launches [entry] with transition animations suppressed
      * (`makeCustomAnimation(context, 0, 0)`), falling back to a plain
      * ACTION_MAIN intent if [LauncherApps.startMainActivity] fails.
+     *
+     * The fallback intent always resolves against the calling user, so it is
+     * skipped for other profiles: launching a work-profile entry must instead
+     * report failure rather than start the personal profile's same-named app.
      */
     fun launchApp(entry: AppEntry): Boolean {
         val options = ActivityOptions.makeCustomAnimation(context, 0, 0)
+        val myUser = Process.myUserHandle()
         val user = userManager?.getUserForSerialNumber(entry.userSerial.toLong())
-            ?: Process.myUserHandle()
+            ?: myUser
 
         val apps = launcherApps
         if (apps != null) {
@@ -166,6 +171,10 @@ class AppRepository(
                 // Fall through to the plain intent path below.
             }
         }
+
+        // ACTION_MAIN intents carry no user, so the fallback would target the
+        // primary user's app of the same component (or fail outright).
+        if (user != myUser) return false
 
         return try {
             val intent = Intent(Intent.ACTION_MAIN).apply {
