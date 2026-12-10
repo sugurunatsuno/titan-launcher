@@ -24,6 +24,56 @@ class KeyboardNavigationTest {
         }
     }
 
+    // ---- type-to-search trigger (modifier + setting guards) ----
+
+    @Test
+    fun plainAlphanumericKeyDownTriggersTypeToSearch() {
+        listOf('a'.code, 'Z'.code, '7'.code).forEach { cp ->
+            assertTrue(
+                "$cp should trigger",
+                KeyboardNavigation.isTypeToSearchTrigger(
+                    enabled = true,
+                    hasCommandModifier = false,
+                    codePoint = cp,
+                ),
+            )
+        }
+    }
+
+    @Test
+    fun ctrlAltOrMetaKeyDownDoesNotTriggerTypeToSearch() {
+        // A shortcut such as Ctrl+A must not open the app list as a search.
+        assertFalse(
+            KeyboardNavigation.isTypeToSearchTrigger(
+                enabled = true,
+                hasCommandModifier = true,
+                codePoint = 'a'.code,
+            ),
+        )
+    }
+
+    @Test
+    fun disabledTypeToSearchNeverTriggers() {
+        assertFalse(
+            KeyboardNavigation.isTypeToSearchTrigger(
+                enabled = false,
+                hasCommandModifier = false,
+                codePoint = 'a'.code,
+            ),
+        )
+    }
+
+    @Test
+    fun nonAlphanumericCharacterDoesNotTrigger() {
+        assertFalse(
+            KeyboardNavigation.isTypeToSearchTrigger(
+                enabled = true,
+                hasCommandModifier = false,
+                codePoint = ' '.code,
+            ),
+        )
+    }
+
     // ---- selection movement ----
 
     @Test

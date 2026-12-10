@@ -16,6 +16,18 @@ object KeyboardNavigation {
             codePoint in 'A'.code..'Z'.code ||
             codePoint in '0'.code..'9'.code
 
+    /**
+     * Whether a home-screen key-down should open the app list with its
+     * character as the query. Ctrl/Alt/Meta combinations are shortcuts, not a
+     * search prefix, so they never trigger type-to-search; Shift stays allowed
+     * because Shift+letter is how uppercase queries are typed.
+     */
+    fun isTypeToSearchTrigger(
+        enabled: Boolean,
+        hasCommandModifier: Boolean,
+        codePoint: Int,
+    ): Boolean = enabled && !hasCommandModifier && isTypeToSearchChar(codePoint)
+
     /** Clamps [index] into `0 until itemCount`; an empty list yields 0. */
     fun clampIndex(index: Int, itemCount: Int): Int =
         index.coerceIn(0, (itemCount - 1).coerceAtLeast(0))

@@ -32,7 +32,11 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isAltPressed
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isMetaPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
@@ -61,6 +65,9 @@ private val SwipeUpThreshold = 48.dp
  * - Long-pressing empty space opens the settings screen.
  * - Swiping up, tapping the Apps button, pressing ↑/↓/Enter, or typing an
  *   alphanumeric character opens the app list (instantly, no animation).
+ *   Ctrl/Alt/Meta combinations are shortcuts and never start a search.
+ * - Key-downs this screen consumes are matched by their key-up, so no stray
+ *   key-up reaches the app list or the system.
  *
  * @param now wall clock owned by [LauncherViewModel] (ACTION_TIME_TICK).
  * @param batteryPercent battery level, -1 while unknown.
@@ -82,11 +89,40 @@ fun HomeScreen(
     val view = LocalView.current
     val swipeUpThresholdPx = with(LocalDensity.current) { SwipeUpThreshold.toPx() }
 
+    // Keys whose key-down this screen consumed. Their key-up is consumed too,
+    // otherwise a lone key-up (Esc, an arrow, the character that opened the app
+    // list) reaches the app list or the system and repeats the action.
+    val consumedKeyDowns = remember { mutableSetOf<Key>() }
+
     LaunchedEffect(Unit) { focusRequester.requestFocus() }
 
     // Wallpaper is shown through the window (windowShowWallpaper="true"); keep
     // it centred so the layout above never scrolls the picture.
     LaunchedEffect(view) { pinWallpaperToCentre(view) }
+
+    fun onHomeKeyDown(event: KeyEvent): Boolean = when (event.key) {
+        Key.DirectionDown, Key.DirectionUp, Key.PageDown,
+        Key.Enter, Key.NumPadEnter -> {
+            onOpenAppList("")
+            true
+        }
+        Key.Escape -> true // Already on the home screen; swallow.
+        else -> {
+            val hasCommandModifier =
+                event.isCtrlPressed || event.isAltPressed || event.isMetaPressed
+            if (KeyboardNavigation.isTypeToSearchTrigger(
+                    enabled = settings.typeToSearch,
+                    hasCommandModifier = hasCommandModifier,
+                    codePoint = event.utf16CodePoint,
+                )
+            ) {
+                onOpenAppList(event.utf16CodePoint.toChar().toString())
+                true
+            } else {
+                false
+            }
+        }
+    }
 
     Box(
         modifier = Modifier
@@ -95,24 +131,17 @@ fun HomeScreen(
             .focusRequester(focusRequester)
             .focusable()
             .onPreviewKeyEvent { event ->
-                if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
-                when (event.key) {
-                    Key.DirectionDown, Key.DirectionUp, Key.PageDown,
-                    Key.Enter, Key.NumPadEnter -> {
-                        onOpenAppList("")
-                        true
-                    }
-                    Key.Escape -> true // Already on the home screen; swallow.
-                    else -> {
-                        if (!settings.typeToSearch) return@onPreviewKeyEvent false
-                        val ch = event.utf16CodePoint
-                        if (KeyboardNavigation.isTypeToSearchChar(ch)) {
-                            onOpenAppList(ch.toChar().toString())
+                when (event.type) {
+                    KeyEventType.KeyDown -> {
+                        if (onHomeKeyDown(event)) {
+                            consumedKeyDowns += event.key
                             true
                         } else {
                             false
                         }
                     }
+                    KeyEventType.KeyUp -> consumedKeyDowns.remove(event.key)
+                    else -> false
                 }
             }
             .pointerInput(swipeUpThresholdPx) {
