@@ -2,6 +2,7 @@ package jp.sugurunatsuno.titanlauncher.ui
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -97,6 +98,42 @@ class KeyboardNavigationTest {
     fun autoLaunchSkipsTheQueryThatAlreadyLaunched() {
         assertFalse(shouldAutoLaunch(lastAutoLaunchedQuery = "gmail"))
         assertTrue(shouldAutoLaunch(lastAutoLaunchedQuery = "mail"))
+    }
+
+    @Test
+    fun autoLaunchGuardSurvivesASingleMatch() {
+        assertEquals("gmail", KeyboardNavigation.nextAutoLaunchedQuery("gmail", 1))
+        assertNull(KeyboardNavigation.nextAutoLaunchedQuery(null, 1))
+    }
+
+    @Test
+    fun autoLaunchGuardIsClearedWhenMatchesAreNotExactlyOne() {
+        assertNull(KeyboardNavigation.nextAutoLaunchedQuery("gmail", 0))
+        assertNull(KeyboardNavigation.nextAutoLaunchedQuery("gmail", 2))
+        assertNull(KeyboardNavigation.nextAutoLaunchedQuery("gmail", 5))
+    }
+
+    @Test
+    fun autoLaunchFiresAgainAfterTypingAndBackspacingBackToOneMatch() {
+        // Launch on the single match for "gmail".
+        var guard = KeyboardNavigation.nextAutoLaunchedQuery(null, 1)
+        assertTrue(shouldAutoLaunch(query = "gmail", matchCount = 1, lastAutoLaunchedQuery = guard))
+        guard = "gmail"
+
+        // One more character leaves no match: the guard is dropped.
+        guard = KeyboardNavigation.nextAutoLaunchedQuery(guard, 0)
+        assertFalse(shouldAutoLaunch(query = "gmailx", matchCount = 0, lastAutoLaunchedQuery = guard))
+
+        // Backspacing back to one match launches again.
+        guard = KeyboardNavigation.nextAutoLaunchedQuery(guard, 1)
+        assertTrue(shouldAutoLaunch(query = "gmail", matchCount = 1, lastAutoLaunchedQuery = guard))
+    }
+
+    @Test
+    fun autoLaunchStaysSuppressedWhileTheMatchCountNeverLeavesOne() {
+        // Returning from the launched app keeps a single match: guard holds.
+        val guard = KeyboardNavigation.nextAutoLaunchedQuery("gmail", 1)
+        assertFalse(shouldAutoLaunch(query = "gmail", matchCount = 1, lastAutoLaunchedQuery = guard))
     }
 
     private fun shouldAutoLaunch(

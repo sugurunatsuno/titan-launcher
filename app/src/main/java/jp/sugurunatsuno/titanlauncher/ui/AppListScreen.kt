@@ -21,6 +21,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
@@ -48,6 +50,7 @@ import androidx.compose.ui.input.key.utf16CodePoint
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -113,6 +116,10 @@ fun AppListScreen(
     // Optional: launch immediately when the search narrows to exactly one app.
     var lastAutoLaunchedQuery by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(filtered, query) {
+        // Dropping out of "exactly one match" clears the guard so narrowing
+        // back to one app launches again.
+        lastAutoLaunchedQuery =
+            KeyboardNavigation.nextAutoLaunchedQuery(lastAutoLaunchedQuery, filtered.size)
         if (KeyboardNavigation.shouldAutoLaunch(
                 autoLaunchSingleMatch = settings.autoLaunchSingleMatch,
                 typeToSearch = settings.typeToSearch,
@@ -129,6 +136,12 @@ fun AppListScreen(
     val rootFocusRequester = remember { FocusRequester() }
     val fieldFocusRequester = remember { FocusRequester() }
     var textFieldFocused by remember { mutableStateOf(false) }
+
+    // Row whose long-press menu is open; the popup then owns the keyboard.
+    var menuEntryKey by remember { mutableStateOf<String?>(null) }
+    // Keys whose key-down this screen consumed. Their key-up is consumed too,
+    // otherwise a lone key-up reaches the IME / system and repeats the action.
+    val consumedKeyDowns = remember { mutableSetOf<Key>() }
 
     // Keep cursor at the end when entering via type-to-search from Home so the
     // second keystroke appends rather than prepending before the initial char.
@@ -165,27 +178,41 @@ fun AppListScreen(
             .fillMaxSize()
             .background(Color.Black.copy(alpha = settings.scrimAlpha))
             .onPreviewKeyEvent { event ->
-                if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
-                if (onNavigationKey(event.key)) return@onPreviewKeyEvent true
-                // When the query field has focus it owns character/backspace
-                // editing itself; the root path below is for the unfocused case
-                // (type-to-search off, or focus moved away from the field).
-                if (textFieldFocused) return@onPreviewKeyEvent false
-                when (event.key) {
-                    Key.Backspace -> {
-                        if (query.isNotEmpty()) onQueryChange(query.dropLast(1))
-                        true
-                    }
-                    else -> {
-                        if (!settings.typeToSearch) return@onPreviewKeyEvent false
-                        val ch = event.utf16CodePoint
-                        if (ch > 0 && !Character.isISOControl(ch)) {
-                            onQueryChange(query + ch.toChar())
+                // While a row's menu popup is open it owns the keyboard: letting
+                // Esc through here would close the screen instead of the menu.
+                if (menuEntryKey != null) return@onPreviewKeyEvent false
+                when (event.type) {
+                    KeyEventType.KeyDown -> {
+                        if (onNavigationKey(event.key)) {
+                            consumedKeyDowns += event.key
                             true
-                        } else {
+                        } else if (textFieldFocused) {
+                            // When the query field has focus it owns character/
+                            // backspace editing itself; the path below is for the
+                            // unfocused case (type-to-search off, or focus moved
+                            // away from the field).
                             false
+                        } else {
+                            when (event.key) {
+                                Key.Backspace -> {
+                                    if (query.isNotEmpty()) onQueryChange(query.dropLast(1))
+                                    true
+                                }
+                                else -> {
+                                    if (!settings.typeToSearch) return@onPreviewKeyEvent false
+                                    val ch = event.utf16CodePoint
+                                    if (ch > 0 && !Character.isISOControl(ch)) {
+                                        onQueryChange(query + ch.toChar())
+                                        true
+                                    } else {
+                                        false
+                                    }
+                                }
+                            }
                         }
                     }
+                    KeyEventType.KeyUp -> consumedKeyDowns.remove(event.key)
+                    else -> false
                 }
             },
     ) {
@@ -217,6 +244,17 @@ fun AppListScreen(
                         },
                         singleLine = true,
                         readOnly = !settings.typeToSearch,
+                        // Keep the hardware keyboard literal: no auto-correction
+                        // substitutions, and the IME "Go" key launches directly.
+                        keyboardOptions = KeyboardOptions(
+                            autoCorrectEnabled = false,
+                            imeAction = ImeAction.Go,
+                        ),
+                        keyboardActions = KeyboardActions(
+                            onGo = {
+                                filtered.getOrNull(selectedIndex)?.let(onLaunchApp)
+                            },
+                        ),
                         textStyle = TextStyle(
                             color = foreground,
                             fontSize = 22.sp,
@@ -228,8 +266,18 @@ fun AppListScreen(
                             .focusRequester(fieldFocusRequester)
                             .onFocusChanged { textFieldFocused = it.isFocused }
                             .onPreviewKeyEvent { event ->
-                                event.type == KeyEventType.KeyDown &&
-                                    onNavigationKey(event.key)
+                                if (menuEntryKey != null) return@onPreviewKeyEvent false
+                                when (event.type) {
+                                    KeyEventType.KeyDown ->
+                                        if (onNavigationKey(event.key)) {
+                                            consumedKeyDowns += event.key
+                                            true
+                                        } else {
+                                            false
+                                        }
+                                    KeyEventType.KeyUp -> consumedKeyDowns.remove(event.key)
+                                    else -> false
+                                }
                             },
                         decorationBox = { inner ->
                             Box(Modifier.fillMaxWidth()) {
@@ -291,6 +339,10 @@ fun AppListScreen(
                             showIcon = settings.showAppIcons,
                             foreground = foreground,
                             shadow = shadow,
+                            menuExpanded = menuEntryKey == entry.key,
+                            onMenuExpandedChange = { expanded ->
+                                menuEntryKey = if (expanded) entry.key else null
+                            },
                             onClick = { onLaunchApp(entry) },
                             onTogglePin = { onTogglePin(entry) },
                             onHide = { onHideApp(entry) },
@@ -320,13 +372,13 @@ private fun AppListRow(
     showIcon: Boolean,
     foreground: Color,
     shadow: Shadow,
+    menuExpanded: Boolean,
+    onMenuExpandedChange: (Boolean) -> Unit,
     onClick: () -> Unit,
     onTogglePin: () -> Unit,
     onHide: () -> Unit,
     onShowAppInfo: () -> Unit,
 ) {
-    var menuExpanded by remember { mutableStateOf(false) }
-
     Box {
         Row(
             modifier = Modifier
@@ -338,7 +390,7 @@ private fun AppListRow(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
                     onClick = onClick,
-                    onLongClick = { menuExpanded = true },
+                    onLongClick = { onMenuExpandedChange(true) },
                 )
                 .padding(horizontal = 8.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -367,26 +419,39 @@ private fun AppListRow(
 
         DropdownMenu(
             expanded = menuExpanded,
-            onDismissRequest = { menuExpanded = false },
+            onDismissRequest = { onMenuExpandedChange(false) },
+            // Esc inside the popup closes the menu only; the screen's Esc
+            // handling is reachable from the main window, not from here.
+            modifier = Modifier.onPreviewKeyEvent { event ->
+                when {
+                    event.key != Key.Escape -> false
+                    event.type == KeyEventType.KeyDown -> {
+                        onMenuExpandedChange(false)
+                        true
+                    }
+                    event.type == KeyEventType.KeyUp -> true
+                    else -> false
+                }
+            },
         ) {
             DropdownMenuItem(
                 text = { Text(if (isPinned) "ピン留め解除" else "ピン留め") },
                 onClick = {
-                    menuExpanded = false
+                    onMenuExpandedChange(false)
                     onTogglePin()
                 },
             )
             DropdownMenuItem(
                 text = { Text("非表示") },
                 onClick = {
-                    menuExpanded = false
+                    onMenuExpandedChange(false)
                     onHide()
                 },
             )
             DropdownMenuItem(
                 text = { Text("アプリ情報") },
                 onClick = {
-                    menuExpanded = false
+                    onMenuExpandedChange(false)
                     onShowAppInfo()
                 },
             )

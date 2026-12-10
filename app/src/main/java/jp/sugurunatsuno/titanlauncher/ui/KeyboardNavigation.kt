@@ -28,6 +28,15 @@ object KeyboardNavigation {
     }
 
     /**
+     * Value the auto-launch guard should hold after seeing [matchCount] matches.
+     * Anything other than a single match clears the guard, so narrowing back to
+     * one app (e.g. typing a further character and backspacing) launches again
+     * instead of being suppressed by the query that already launched.
+     */
+    fun nextAutoLaunchedQuery(lastAutoLaunchedQuery: String?, matchCount: Int): String? =
+        if (matchCount == 1) lastAutoLaunchedQuery else null
+
+    /**
      * True when a narrowed search should launch its only match immediately.
      * [lastAutoLaunchedQuery] prevents re-launching the same query (e.g. after
      * returning from the launched app).
