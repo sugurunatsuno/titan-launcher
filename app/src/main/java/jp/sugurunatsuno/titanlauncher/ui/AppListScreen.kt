@@ -46,7 +46,9 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.key.utf16CodePoint
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -128,6 +130,15 @@ fun AppListScreen(
     val fieldFocusRequester = remember { FocusRequester() }
     var textFieldFocused by remember { mutableStateOf(false) }
 
+    // Keep cursor at the end when entering via type-to-search from Home so the
+    // second keystroke appends rather than prepending before the initial char.
+    var textFieldValue by remember {
+        mutableStateOf(TextFieldValue(text = query, selection = TextRange(query.length)))
+    }
+    if (textFieldValue.text != query) {
+        textFieldValue = TextFieldValue(text = query, selection = TextRange(query.length))
+    }
+
     // The search bar takes the keyboard as soon as the screen is shown.
     LaunchedEffect(Unit) {
         if (settings.typeToSearch) fieldFocusRequester.requestFocus()
@@ -166,7 +177,7 @@ fun AppListScreen(
                         true
                     }
                     else -> {
-                        if (!settings.typeToSearch) return@onPreviewKeyEvent true
+                        if (!settings.typeToSearch) return@onPreviewKeyEvent false
                         val ch = event.utf16CodePoint
                         if (ch > 0 && !Character.isISOControl(ch)) {
                             onQueryChange(query + ch.toChar())
@@ -199,8 +210,11 @@ fun AppListScreen(
                         .focusable(),
                 ) {
                     BasicTextField(
-                        value = query,
-                        onValueChange = onQueryChange,
+                        value = textFieldValue,
+                        onValueChange = { updated ->
+                            textFieldValue = updated
+                            if (updated.text != query) onQueryChange(updated.text)
+                        },
                         singleLine = true,
                         readOnly = !settings.typeToSearch,
                         textStyle = TextStyle(

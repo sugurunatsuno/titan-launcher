@@ -188,4 +188,10 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     fun resetSettings() {
         viewModelScope.launch { settingsRepository.resetToDefaults() }
     }
+
+    /** Launches [entry] without transition animations via the shared [AppRepository]. */
+    fun launchApp(entry: AppEntry): Boolean = appRepository.launchApp(entry)
+
+    /** Opens the system App Info screen for [entry] via the shared [AppRepository]. */
+    fun openAppDetails(entry: AppEntry): Boolean = appRepository.openAppDetails(entry)
 }

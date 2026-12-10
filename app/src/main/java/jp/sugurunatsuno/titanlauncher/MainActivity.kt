@@ -10,7 +10,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.lifecycle.ViewModelProvider
-import jp.sugurunatsuno.titanlauncher.ui.HomeScreen
 import jp.sugurunatsuno.titanlauncher.ui.LauncherApp
 import jp.sugurunatsuno.titanlauncher.ui.LauncherScreen
 import jp.sugurunatsuno.titanlauncher.ui.LauncherViewModel

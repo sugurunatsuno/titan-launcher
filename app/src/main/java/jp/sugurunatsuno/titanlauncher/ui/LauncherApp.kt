@@ -9,11 +9,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import jp.sugurunatsuno.titanlauncher.data.AppLauncher
 import jp.sugurunatsuno.titanlauncher.data.AppSearch
 import jp.sugurunatsuno.titanlauncher.data.TextColorMode
 
@@ -34,7 +32,6 @@ fun LauncherApp(viewModel: LauncherViewModel) {
     val selectedIndex by viewModel.selectedIndex.collectAsStateWithLifecycle()
     val now by viewModel.now.collectAsStateWithLifecycle()
     val batteryPercent by viewModel.batteryPercent.collectAsStateWithLifecycle()
-    val context = LocalContext.current
 
     // Status/navigation bar icon tint follows the text colour: dark icons on
     // light wallpapers (black text mode), light icons otherwise.
@@ -75,7 +72,7 @@ fun LauncherApp(viewModel: LauncherViewModel) {
                 batteryPercent = batteryPercent,
                 onOpenAppList = { initialQuery -> viewModel.openAppList(initialQuery) },
                 onOpenSettings = { viewModel.openSettings() },
-                onLaunchApp = { entry -> AppLauncher.launch(context, entry) },
+                onLaunchApp = { entry -> viewModel.launchApp(entry) },
             )
 
             LauncherScreen.AppList -> AppListScreen(
@@ -91,12 +88,12 @@ fun LauncherApp(viewModel: LauncherViewModel) {
                 onClose = { viewModel.goHome() },
                 onOpenSettings = { viewModel.openSettings() },
                 onLaunchApp = { entry ->
-                    AppLauncher.launch(context, entry)
+                    viewModel.launchApp(entry)
                     viewModel.goHome()
                 },
                 onTogglePin = { entry -> viewModel.togglePinned(entry) },
                 onHideApp = { entry -> viewModel.toggleHidden(entry) },
-                onShowAppInfo = { entry -> AppLauncher.openAppDetails(context, entry) },
+                onShowAppInfo = { entry -> viewModel.openAppDetails(entry) },
             )
 
             LauncherScreen.Settings -> SettingsScreen(
