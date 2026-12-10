@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.core.view.WindowCompat
 import androidx.lifecycle.ViewModelProvider
 import jp.sugurunatsuno.titanlauncher.ui.LauncherApp
 import jp.sugurunatsuno.titanlauncher.ui.LauncherScreen
@@ -30,6 +31,12 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // The Compose screens pad their content with Modifier.systemBarsPadding()
+        // and paint the dim / panel background on their outer Box, so the window
+        // has to draw behind the system bars. decorFitsSystemWindows defaults to
+        // true on Android 12+, which would leave the status / navigation bar
+        // strips unpainted.
+        WindowCompat.setDecorFitsSystemWindows(window, false)
         val viewModel = ViewModelProvider(this)[LauncherViewModel::class.java]
         launcherViewModel = viewModel
         pinWallpaperToCentre(window.decorView)
@@ -79,6 +86,19 @@ class MainActivity : ComponentActivity() {
         launcherViewModel?.apply {
             refreshClock()
             reloadApps()
+        }
+    }
+
+    /**
+     * `onCreate()` / `onResume()` can run before the window is attached, when
+     * `decorView.windowToken` is still null and `pinWallpaperToCentre` returns
+     * early. The token is guaranteed once the window gains focus, so retry the
+     * centre pin there to cover the cold start.
+     */
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) {
+            pinWallpaperToCentre(window.decorView)
         }
     }
 }
