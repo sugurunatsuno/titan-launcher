@@ -28,6 +28,29 @@ object KeyboardNavigation {
         codePoint: Int,
     ): Boolean = enabled && !hasCommandModifier && isTypeToSearchChar(codePoint)
 
+    /**
+     * True when a key should append its character to the query while the query
+     * field is unfocused. Letters typed with Ctrl/Alt/Meta are shortcuts
+     * (e.g. Ctrl+A), not text.
+     */
+    fun isQueryChar(
+        codePoint: Int,
+        ctrlPressed: Boolean,
+        altPressed: Boolean,
+        metaPressed: Boolean,
+    ): Boolean =
+        codePoint > 0 &&
+            !Character.isISOControl(codePoint) &&
+            !ctrlPressed &&
+            !altPressed &&
+            !metaPressed
+
+    /**
+     * True when Enter should launch the selection. While the IME is still
+     * composing, Enter confirms the conversion instead.
+     */
+    fun enterLaunchesApp(imeComposing: Boolean): Boolean = !imeComposing
+
     /** Clamps [index] into `0 until itemCount`; an empty list yields 0. */
     fun clampIndex(index: Int, itemCount: Int): Int =
         index.coerceIn(0, (itemCount - 1).coerceAtLeast(0))

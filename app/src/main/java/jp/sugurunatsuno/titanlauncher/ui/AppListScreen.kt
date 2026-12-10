@@ -49,6 +49,9 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isAltPressed
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isMetaPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
@@ -167,7 +170,7 @@ fun AppListScreen(
         else rootFocusRequester.requestFocus()
     }
 
-    fun onNavigationKey(key: Key): Boolean {
+    fun onNavigationKey(key: Key, imeComposing: Boolean): Boolean {
         when (key) {
             Key.DirectionDown -> onMoveSelection(1, filtered.size)
             Key.DirectionUp -> onMoveSelection(-1, filtered.size)
@@ -175,7 +178,10 @@ fun AppListScreen(
             Key.PageUp -> onSelectIndex(selectedIndex - 10, filtered.size)
             Key.MoveHome -> onSelectIndex(0, filtered.size)
             Key.MoveEnd -> onSelectIndex(filtered.size - 1, filtered.size)
-            Key.Enter, Key.NumPadEnter -> filtered.getOrNull(selectedIndex)?.let(onLaunchApp)
+            Key.Enter, Key.NumPadEnter -> {
+                if (!KeyboardNavigation.enterLaunchesApp(imeComposing)) return false
+                filtered.getOrNull(selectedIndex)?.let(onLaunchApp)
+            }
             Key.Escape -> onClose()
             else -> return false
         }
@@ -192,7 +198,10 @@ fun AppListScreen(
                 if (menuEntryKey != null) return@onPreviewKeyEvent false
                 when (event.type) {
                     KeyEventType.KeyDown -> {
-                        if (onNavigationKey(event.key)) {
+                        // An in-progress IME conversion owns Enter: it confirms
+                        // the conversion instead of launching the selection.
+                        val imeComposing = textFieldValue.composition != null
+                        if (onNavigationKey(event.key, imeComposing)) {
                             consumedKeyDowns += event.key
                             true
                         } else if (textFieldFocused) {
@@ -210,7 +219,13 @@ fun AppListScreen(
                                 else -> {
                                     if (!settings.typeToSearch) return@onPreviewKeyEvent false
                                     val ch = event.utf16CodePoint
-                                    if (ch > 0 && !Character.isISOControl(ch)) {
+                                    if (KeyboardNavigation.isQueryChar(
+                                            codePoint = ch,
+                                            ctrlPressed = event.isCtrlPressed,
+                                            altPressed = event.isAltPressed,
+                                            metaPressed = event.isMetaPressed,
+                                        )
+                                    ) {
                                         onQueryChange(query + ch.toChar())
                                         true
                                     } else {
@@ -278,7 +293,11 @@ fun AppListScreen(
                                 if (menuEntryKey != null) return@onPreviewKeyEvent false
                                 when (event.type) {
                                     KeyEventType.KeyDown ->
-                                        if (onNavigationKey(event.key)) {
+                                        if (onNavigationKey(
+                                                event.key,
+                                                imeComposing = textFieldValue.composition != null,
+                                            )
+                                        ) {
                                             consumedKeyDowns += event.key
                                             true
                                         } else {
