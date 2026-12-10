@@ -26,7 +26,7 @@ enum class LauncherScreen {
 /**
  * Owns the settings flow, the (re)loadable app list and screen navigation.
  * Acquiring the app list happens on [Dispatchers.IO]; [LauncherApps.Callback]
- * changes from the system reload it (see [AppRepository.createCallback]).
+ * changes from the system reload it (see [AppRepository.startObserving]).
  */
 class LauncherViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -39,8 +39,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         initialValue = LauncherSettings(),
     )
 
-    private val _allApps = MutableStateFlow<List<AppEntry>>(emptyList())
-    val allApps: StateFlow<List<AppEntry>> = _allApps.asStateFlow()
+    val allApps: StateFlow<List<AppEntry>> = appRepository.apps
 
     private val _screen = MutableStateFlow(LauncherScreen.TOP)
     val screen: StateFlow<LauncherScreen> = _screen.asStateFlow()
@@ -48,22 +47,18 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     private val _appListInitialQuery = MutableStateFlow("")
     val appListInitialQuery: StateFlow<String> = _appListInitialQuery.asStateFlow()
 
-    private val appsCallback = appRepository.createCallback { reloadApps() }
-
     init {
-        reloadApps()
-        appRepository.registerCallback(appsCallback)
+        appRepository.startObserving()
     }
 
     override fun onCleared() {
-        appRepository.unregisterCallback(appsCallback)
+        appRepository.stopObserving()
         super.onCleared()
     }
 
     fun reloadApps() {
         viewModelScope.launch {
-            val apps = withContext(Dispatchers.IO) { appRepository.loadApps() }
-            _allApps.value = apps
+            withContext(Dispatchers.IO) { appRepository.refreshApps() }
         }
     }
 

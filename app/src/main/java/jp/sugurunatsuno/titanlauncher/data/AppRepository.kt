@@ -1,24 +1,49 @@
 package jp.sugurunatsuno.titanlauncher.data
 
+import android.app.ActivityOptions
 import android.content.Context
+import android.content.Intent
+import android.content.pm.LauncherActivityInfo
 import android.content.pm.LauncherApps
 import android.content.pm.ShortcutInfo
+import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.os.Process
 import android.os.UserHandle
 import android.os.UserManager
+import android.provider.Settings
 import java.text.Collator
 import java.util.Locale
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 
 /**
  * Loads launchable apps via [LauncherApps] (SPEC Phase 1) and keeps the list
  * fresh through [LauncherApps.Callback] (SPEC Phase 4 tech stack).
  *
- * Includes every profile returned by [UserManager.getUserProfiles]; the
- * launcher's own package is excluded so it never lists itself.
+ * Includes every profile returned by [UserManager.getUserProfiles] (starting
+ * with the primary user); by default the launcher's own package is excluded
+ * so it never lists itself ([excludeOwnPackage] = false keeps it).
  */
-class AppRepository(private val context: Context) {
+class AppRepository(
+    private val context: Context,
+    private val excludeOwnPackage: Boolean = true,
+) {
+
+    private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
+
+    private val _apps = MutableStateFlow<List<AppEntry>>(emptyList())
+
+    /** Launchable apps, refreshed by [refreshApps] and the [LauncherApps.Callback]. */
+    val apps: StateFlow<List<AppEntry>> = _apps.asStateFlow()
+
+    private val appsCallback = createCallback { scope.launch { refreshApps() } }
 
     private val launcherApps: LauncherApps?
         get() = context.getSystemService(LauncherApps::class.java)
@@ -33,22 +58,33 @@ class AppRepository(private val context: Context) {
      */
     fun loadApps(): List<AppEntry> {
         val apps = launcherApps ?: return emptyList()
-        val profiles = userManager?.userProfiles?.takeIf { it.isNotEmpty() }
-            ?: listOf(Process.myUserHandle())
         val ownPackage = context.packageName
 
-        val seen = HashSet<String>()
-        val result = ArrayList<AppEntry>()
-        for (user in profiles) {
-            val activities = try {
-                apps.getActivityList(null, user)
+        val loadedByUser: List<Pair<UserHandle, List<LauncherActivityInfo>>> = buildList {
+            val primaryActivities = try {
+                apps.getActivityList(null, Process.myUserHandle())
             } catch (e: Exception) {
                 emptyList()
             }
+            add(Process.myUserHandle() to primaryActivities)
+            for (user in userManager?.userProfiles.orEmpty()) {
+                if (user == Process.myUserHandle()) continue
+                val activities = try {
+                    apps.getActivityList(null, user)
+                } catch (e: Exception) {
+                    emptyList()
+                }
+                add(user to activities)
+            }
+        }
+
+        val seen = HashSet<String>()
+        val result = ArrayList<AppEntry>()
+        for ((user, activities) in loadedByUser) {
             val serial = userManager?.getSerialNumberForUser(user)?.toInt() ?: 0
             for (info in activities) {
                 val component = info.componentName ?: continue
-                if (component.packageName == ownPackage) continue
+                if (excludeOwnPackage && component.packageName == ownPackage) continue
                 val entry = AppEntry(
                     label = info.label?.toString()?.takeIf { it.isNotBlank() }
                         ?: component.packageName,
@@ -62,6 +98,81 @@ class AppRepository(private val context: Context) {
 
         val collator = Collator.getInstance(Locale.getDefault())
         return result.sortedWith { a, b -> collator.compare(a.label, b.label) }
+    }
+
+    /**
+     * Reloads the list and publishes it to [apps]. Blocking; call from a
+     * background dispatcher (the internal callback does so via [scope]).
+     */
+    fun refreshApps(): List<AppEntry> {
+        val loaded = loadApps()
+        _apps.value = loaded
+        return loaded
+    }
+
+    /** Initial load plus [LauncherApps.Callback]-driven [apps] updates. */
+    fun startObserving() {
+        scope.launch { refreshApps() }
+        registerCallback(appsCallback)
+    }
+
+    /** Stops the callback-driven updates started by [startObserving]. */
+    fun stopObserving() {
+        unregisterCallback(appsCallback)
+    }
+
+    /**
+     * Launches [entry] with transition animations suppressed
+     * (`makeCustomAnimation(context, 0, 0)`), falling back to a plain
+     * ACTION_MAIN intent if [LauncherApps.startMainActivity] fails.
+     */
+    fun launchApp(entry: AppEntry): Boolean {
+        val options = ActivityOptions.makeCustomAnimation(context, 0, 0)
+        val user = userManager?.getUserForSerialNumber(entry.userSerial.toLong())
+            ?: Process.myUserHandle()
+
+        val apps = launcherApps
+        if (apps != null) {
+            try {
+                apps.startMainActivity(
+                    entry.componentName,
+                    user,
+                    null,
+                    options.toBundle(),
+                )
+                return true
+            } catch (e: Exception) {
+                // Fall through to the plain intent path below.
+            }
+        }
+
+        return try {
+            val intent = Intent(Intent.ACTION_MAIN).apply {
+                component = entry.componentName
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(intent, options.toBundle())
+            true
+        } catch (e: Exception) {
+            false
+        }
+    }
+
+    /** Opens the system app-info screen for [entry]. */
+    fun openAppDetails(entry: AppEntry): Boolean = openAppDetails(entry.packageName)
+
+    /** Opens the system app-info screen for [packageName]. */
+    fun openAppDetails(packageName: String): Boolean {
+        val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+            data = Uri.fromParts("package", packageName, null)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        return try {
+            context.startActivity(intent)
+            true
+        } catch (e: Exception) {
+            false
+        }
     }
 
     /** Callback that invokes [onChanged] (on the main thread) whenever apps change. */
