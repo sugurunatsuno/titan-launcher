@@ -583,7 +583,7 @@ private fun WidgetPreview(
         contentAlignment = when (settings.widgetPosition) {
             WidgetPosition.TOP_START -> Alignment.TopStart
             WidgetPosition.TOP_CENTER -> Alignment.TopCenter
-            WidgetPosition.BOTTOM_START -> Alignment.BottomCenter
+            WidgetPosition.BOTTOM_START -> Alignment.BottomStart
         },
     ) {
         BuiltInWidget(
@@ -599,7 +599,7 @@ private fun WidgetPreview(
 private fun widgetPositionLabel(position: WidgetPosition): String = when (position) {
     WidgetPosition.TOP_START -> "上左"
     WidgetPosition.TOP_CENTER -> "上中央"
-    WidgetPosition.BOTTOM_START -> "下"
+    WidgetPosition.BOTTOM_START -> "下左"
 }
 
 private fun textColorModeLabel(mode: TextColorMode): String = when (mode) {

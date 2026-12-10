@@ -152,7 +152,7 @@ fun HomeScreen(
 
             if (settings.widgetPosition == WidgetPosition.BOTTOM_START) {
                 Spacer(Modifier.weight(1f))
-                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { widget() }
+                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterStart) { widget() }
             } else {
                 val alignment = if (settings.widgetPosition == WidgetPosition.TOP_START) {
                     Alignment.Start
@@ -174,7 +174,10 @@ fun HomeScreen(
             }
 
             if (pinnedApps.isNotEmpty()) {
-                Column(modifier = Modifier.fillMaxWidth()) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(settings.pinnedRowSpacingDp.dp),
+                ) {
                     pinnedApps.forEach { entry ->
                         Text(
                             text = entry.label,
@@ -183,9 +186,8 @@ fun HomeScreen(
                             style = TextStyle(shadow = shadow),
                             maxLines = 1,
                             modifier = Modifier
-                                .fillMaxWidth()
                                 .clickable { onLaunchApp(entry) }
-                                .padding(vertical = (settings.pinnedRowSpacingDp / 2).dp),
+                                .padding(horizontal = 8.dp),
                         )
                     }
                 }
