@@ -45,6 +45,7 @@ import jp.sugurunatsuno.titanlauncher.data.AppSearch
 import jp.sugurunatsuno.titanlauncher.data.LauncherSettings
 import jp.sugurunatsuno.titanlauncher.data.TextColorMode
 import jp.sugurunatsuno.titanlauncher.data.WidgetPosition
+import kotlinx.coroutines.delay
 import java.time.LocalDateTime
 
 /** Widget placements in the order the settings screen offers them. */
@@ -658,6 +659,14 @@ private fun SliderRow(
     onValueChangeFinished: (Float) -> Unit,
 ) {
     var local by remember(value) { mutableFloatStateOf(value) }
+    // D-pad ←/→ on the focused slider only reports onValueChange, so persist
+    // after the keys stop moving instead of waiting for onValueChangeFinished.
+    LaunchedEffect(local) {
+        if (local != value) {
+            delay(200)
+            onValueChangeFinished(local)
+        }
+    }
     Column(Modifier.padding(vertical = 4.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(

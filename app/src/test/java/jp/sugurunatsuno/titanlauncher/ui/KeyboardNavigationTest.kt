@@ -81,6 +81,37 @@ class KeyboardNavigationTest {
         assertEquals(0, KeyboardNavigation.clampIndex(-3, 0))
     }
 
+    // ---- unfocused type-to-search characters ----
+
+    @Test
+    fun plainCharactersAppendToTheQuery() {
+        assertTrue(queryChar('a'.code))
+        assertTrue(queryChar('あ'.code))
+        assertTrue(queryChar(' '.code))
+    }
+
+    @Test
+    fun controlCharactersDoNotAppend() {
+        assertFalse(queryChar(0))
+        assertFalse(queryChar('\n'.code))
+        assertFalse(queryChar('\t'.code))
+    }
+
+    @Test
+    fun charactersWithCtrlAltOrMetaDoNotAppend() {
+        assertFalse(queryChar('a'.code, ctrlPressed = true))
+        assertFalse(queryChar('a'.code, altPressed = true))
+        assertFalse(queryChar('a'.code, metaPressed = true))
+    }
+
+    // ---- Enter while the IME is composing ----
+
+    @Test
+    fun enterLaunchesOnlyAfterTheCompositionIsConfirmed() {
+        assertTrue(KeyboardNavigation.enterLaunchesApp(imeComposing = false))
+        assertFalse(KeyboardNavigation.enterLaunchesApp(imeComposing = true))
+    }
+
     // ---- single-match auto launch ----
 
     @Test
@@ -135,6 +166,18 @@ class KeyboardNavigationTest {
         val guard = KeyboardNavigation.nextAutoLaunchedQuery("gmail", 1)
         assertFalse(shouldAutoLaunch(query = "gmail", matchCount = 1, lastAutoLaunchedQuery = guard))
     }
+
+    private fun queryChar(
+        codePoint: Int,
+        ctrlPressed: Boolean = false,
+        altPressed: Boolean = false,
+        metaPressed: Boolean = false,
+    ) = KeyboardNavigation.isQueryChar(
+        codePoint = codePoint,
+        ctrlPressed = ctrlPressed,
+        altPressed = altPressed,
+        metaPressed = metaPressed,
+    )
 
     private fun shouldAutoLaunch(
         autoLaunchSingleMatch: Boolean = true,
