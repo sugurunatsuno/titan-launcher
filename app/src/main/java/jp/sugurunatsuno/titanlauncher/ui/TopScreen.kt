@@ -135,11 +135,11 @@ fun TopScreen(
                 )
             }
 
-            if (settings.widgetPosition == WidgetPosition.BOTTOM) {
+            if (settings.widgetPosition == WidgetPosition.BOTTOM_START) {
                 Spacer(Modifier.weight(1f))
                 Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { widget() }
             } else {
-                val alignment = if (settings.widgetPosition == WidgetPosition.TOP_LEFT) {
+                val alignment = if (settings.widgetPosition == WidgetPosition.TOP_START) {
                     Alignment.Start
                 } else {
                     Alignment.CenterHorizontally

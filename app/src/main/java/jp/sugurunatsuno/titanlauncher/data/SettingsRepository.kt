@@ -26,9 +26,10 @@ private val Context.launcherDataStore: DataStore<Preferences> by preferencesData
  * Persists [LauncherSettings], the pinned-app order and the hidden-app set
  * with Jetpack DataStore (Preferences).
  *
- * Pinned apps are stored as one comma-joined string rather than a string set,
- * because a set would lose the user-defined order (component names never
- * contain commas, so the encoding is safe).
+ * Every mutation is a single atomic `edit`, so concurrent writers cannot lose
+ * an update. Reads always expose the current settings as a [Flow]; a corrupt
+ * or unreadable file falls back to defaults instead of crashing the home
+ * screen.
  */
 class SettingsRepository(context: Context) {
 
@@ -36,8 +37,6 @@ class SettingsRepository(context: Context) {
 
     val settings: Flow<LauncherSettings> = dataStore.data
         .catch { error ->
-            // A corrupted/unreadable file should not crash the home screen:
-            // fall back to defaults (the next edit rewrites the file).
             if (error is IOException) emit(emptyPreferences()) else throw error
         }
         .map { prefs -> prefs.toSettings() }
@@ -45,55 +44,92 @@ class SettingsRepository(context: Context) {
     /** Atomically replaces all settings with [transform] applied to the current ones. */
     suspend fun updateSettings(transform: (LauncherSettings) -> LauncherSettings) {
         dataStore.edit { prefs ->
-            val updated = transform(prefs.toSettings())
-            prefs.writeSettings(updated)
+            prefs.writeSettings(transform(prefs.toSettings()).sanitized())
         }
     }
+
+    // ---- Built-in widgets ----
+
+    suspend fun setShowClock(visible: Boolean) =
+        updateSettings { it.copy(showClock = visible) }
+
+    suspend fun setShowDate(visible: Boolean) =
+        updateSettings { it.copy(showDate = visible) }
+
+    suspend fun setShowBattery(visible: Boolean) =
+        updateSettings { it.copy(showBattery = visible) }
+
+    suspend fun setWidgetPosition(position: WidgetPosition) =
+        updateSettings { it.copy(widgetPosition = position) }
+
+    suspend fun setClockTextSizeSp(sizeSp: Float) =
+        updateSettings { it.copy(widgetClockTextSizeSp = sizeSp) }
+
+    suspend fun setWidgetVerticalPaddingDp(paddingDp: Int) =
+        updateSettings { it.copy(widgetVerticalPaddingDp = paddingDp) }
+
+    // ---- Pinned apps ----
+
+    /** Replaces the whole pinned order, keeping [keys] as given. */
+    suspend fun setPinnedApps(keys: List<String>) =
+        updateSettings { it.copy(pinnedApps = keys) }
 
     /** Adds [key] to the end of the pinned order, or removes it if already pinned. */
-    suspend fun togglePinned(key: String) {
-        dataStore.edit { prefs ->
-            val current = prefs.pinnedKeys()
-            val next = if (key in current) current - key else current + key
-            prefs[PinnedAppsKey] = next.joinToString(",")
-        }
-    }
+    suspend fun togglePinned(key: String) = updateSettings { it.togglePinned(key) }
 
-    suspend fun removePinned(key: String) {
-        dataStore.edit { prefs ->
-            prefs[PinnedAppsKey] = (prefs.pinnedKeys() - key).joinToString(",")
-        }
-    }
+    suspend fun addPinned(key: String) =
+        updateSettings { it.copy(pinnedApps = it.pinnedApps + key) }
 
-    /** Swaps [key] with its neighbour in the pinned order ([direction] -1 = up, +1 = down). */
-    suspend fun movePinned(key: String, direction: Int) {
-        dataStore.edit { prefs ->
-            val current = prefs.pinnedKeys().toMutableList()
-            val index = current.indexOf(key)
-            val target = index + direction
-            if (index < 0 || target !in current.indices) return@edit
-            current.removeAt(index)
-            current.add(target, key)
-            prefs[PinnedAppsKey] = current.joinToString(",")
-        }
-    }
+    suspend fun removePinned(key: String) =
+        updateSettings { it.copy(pinnedApps = it.pinnedApps - key) }
 
-    suspend fun toggleHidden(key: String) {
-        dataStore.edit { prefs ->
-            val current = prefs[HiddenAppsKey].orEmpty()
-            prefs[HiddenAppsKey] =
-                if (key in current) current - key else current + key
-        }
-    }
+    /** Moves [key] one step up ([direction] -1) or down (+1); no-op at the ends. */
+    suspend fun movePinned(key: String, direction: Int) =
+        updateSettings { it.movePinned(key, direction) }
 
+    suspend fun setPinnedTextSizeSp(sizeSp: Float) =
+        updateSettings { it.copy(pinnedTextSizeSp = sizeSp) }
+
+    suspend fun setPinnedRowSpacingDp(spacingDp: Int) =
+        updateSettings { it.copy(pinnedRowSpacingDp = spacingDp) }
+
+    // ---- App list ----
+
+    /** Replaces the hidden set entirely. */
+    suspend fun setHiddenApps(keys: Set<String>) =
+        updateSettings { it.copy(hiddenApps = keys) }
+
+    suspend fun toggleHidden(key: String) = updateSettings { it.toggleHidden(key) }
+
+    suspend fun setShowAppIcons(visible: Boolean) =
+        updateSettings { it.copy(showAppIcons = visible) }
+
+    suspend fun setScrimOpacity(opacity: Float) =
+        updateSettings { it.copy(scrimOpacity = opacity) }
+
+    // ---- Appearance ----
+
+    suspend fun setTextColorMode(mode: TextColorMode) =
+        updateSettings { it.copy(textColorMode = mode) }
+
+    suspend fun setShadowStrength(strength: Float) =
+        updateSettings { it.copy(shadowStrength = strength) }
+
+    // ---- Behaviour ----
+
+    suspend fun setTypeToSearch(enabled: Boolean) =
+        updateSettings { it.copy(typeToSearch = enabled) }
+
+    suspend fun setAutoLaunchSingleMatch(enabled: Boolean) =
+        updateSettings { it.copy(autoLaunchSingleMatch = enabled) }
+
+    suspend fun setShowAppsButton(visible: Boolean) =
+        updateSettings { it.copy(showAppsButton = visible) }
+
+    /** Deletes every stored preference, returning the defaults on the next read. */
     suspend fun resetToDefaults() {
         dataStore.edit { it.clear() }
     }
-
-    private fun Preferences.pinnedKeys(): List<String> =
-        (this[PinnedAppsKey] ?: "")
-            .split(",")
-            .filter { it.isNotBlank() }
 
     private fun Preferences.toSettings(): LauncherSettings {
         val defaults = LauncherSettings()
@@ -106,16 +142,16 @@ class SettingsRepository(context: Context) {
             }.getOrDefault(defaults.widgetPosition),
             widgetClockTextSizeSp = this[WidgetClockTextSizeKey] ?: defaults.widgetClockTextSizeSp,
             widgetVerticalPaddingDp = this[WidgetVerticalPaddingKey] ?: defaults.widgetVerticalPaddingDp,
-            pinnedApps = pinnedKeys(),
+            pinnedApps = PinnedAppsCodec.decode(this[PinnedAppsKey]),
             pinnedTextSizeSp = this[PinnedTextSizeKey] ?: defaults.pinnedTextSizeSp,
             pinnedRowSpacingDp = this[PinnedRowSpacingKey] ?: defaults.pinnedRowSpacingDp,
             hiddenApps = this[HiddenAppsKey].orEmpty(),
             showAppIcons = this[ShowAppIconsKey] ?: defaults.showAppIcons,
-            scrimOpacityPercent = this[ScrimOpacityKey] ?: defaults.scrimOpacityPercent,
+            scrimOpacity = this[ScrimOpacityKey] ?: defaults.scrimOpacity,
             textColorMode = runCatching {
                 TextColorMode.valueOf(this[TextColorModeKey] ?: "")
             }.getOrDefault(defaults.textColorMode),
-            shadowStrengthPercent = this[ShadowStrengthKey] ?: defaults.shadowStrengthPercent,
+            shadowStrength = this[ShadowStrengthKey] ?: defaults.shadowStrength,
             typeToSearch = this[TypeToSearchKey] ?: defaults.typeToSearch,
             autoLaunchSingleMatch = this[AutoLaunchSingleMatchKey] ?: defaults.autoLaunchSingleMatch,
             showAppsButton = this[ShowAppsButtonKey] ?: defaults.showAppsButton,
@@ -129,14 +165,14 @@ class SettingsRepository(context: Context) {
         this[WidgetPositionKey] = settings.widgetPosition.name
         this[WidgetClockTextSizeKey] = settings.widgetClockTextSizeSp
         this[WidgetVerticalPaddingKey] = settings.widgetVerticalPaddingDp
-        this[PinnedAppsKey] = settings.pinnedApps.joinToString(",")
+        this[PinnedAppsKey] = PinnedAppsCodec.encode(settings.pinnedApps)
         this[PinnedTextSizeKey] = settings.pinnedTextSizeSp
         this[PinnedRowSpacingKey] = settings.pinnedRowSpacingDp
         this[HiddenAppsKey] = settings.hiddenApps
         this[ShowAppIconsKey] = settings.showAppIcons
-        this[ScrimOpacityKey] = settings.scrimOpacityPercent
+        this[ScrimOpacityKey] = settings.scrimOpacity
         this[TextColorModeKey] = settings.textColorMode.name
-        this[ShadowStrengthKey] = settings.shadowStrengthPercent
+        this[ShadowStrengthKey] = settings.shadowStrength
         this[TypeToSearchKey] = settings.typeToSearch
         this[AutoLaunchSingleMatchKey] = settings.autoLaunchSingleMatch
         this[ShowAppsButtonKey] = settings.showAppsButton
@@ -154,9 +190,9 @@ class SettingsRepository(context: Context) {
         val PinnedRowSpacingKey = intPreferencesKey("pinned_row_spacing_dp")
         val HiddenAppsKey = stringSetPreferencesKey("hidden_apps")
         val ShowAppIconsKey = booleanPreferencesKey("show_app_icons")
-        val ScrimOpacityKey = intPreferencesKey("scrim_opacity_percent")
+        val ScrimOpacityKey = floatPreferencesKey("scrim_opacity")
         val TextColorModeKey = stringPreferencesKey("text_color_mode")
-        val ShadowStrengthKey = intPreferencesKey("shadow_strength_percent")
+        val ShadowStrengthKey = floatPreferencesKey("shadow_strength")
         val TypeToSearchKey = booleanPreferencesKey("type_to_search")
         val AutoLaunchSingleMatchKey = booleanPreferencesKey("auto_launch_single_match")
         val ShowAppsButtonKey = booleanPreferencesKey("show_apps_button")

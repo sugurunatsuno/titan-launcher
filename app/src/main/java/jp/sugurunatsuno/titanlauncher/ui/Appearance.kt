@@ -15,11 +15,11 @@ fun LauncherSettings.foregroundColor(): Color =
 
 /**
  * Drop shadow behind wallpaper text. Black shadow under white text (and a
- * soft white glow under black text); strength 0..100% sets both the alpha
- * and the blur radius.
+ * soft white glow under black text); strength 0..1 sets both the alpha and
+ * the blur radius.
  */
 fun LauncherSettings.textShadow(): Shadow {
-    val strength = (shadowStrengthPercent.coerceIn(0, 100)) / 100f
+    val strength = shadowStrength.coerceIn(0f, 1f)
     if (strength <= 0f) return Shadow(color = Color.Transparent)
     val base = if (textColorMode == TextColorMode.WHITE) Color.Black else Color.White
     return Shadow(

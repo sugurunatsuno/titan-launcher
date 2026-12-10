@@ -139,9 +139,9 @@ fun SettingsScreen(
                     Text("配置", fontSize = 16.sp, color = foreground)
                     ChoiceRow(
                         options = listOf(
-                            "上左" to (settings.widgetPosition == WidgetPosition.TOP_LEFT),
+                            "上左" to (settings.widgetPosition == WidgetPosition.TOP_START),
                             "上中央" to (settings.widgetPosition == WidgetPosition.TOP_CENTER),
-                            "下" to (settings.widgetPosition == WidgetPosition.BOTTOM),
+                            "下" to (settings.widgetPosition == WidgetPosition.BOTTOM_START),
                         ),
                         foreground = foreground,
                         onSelect = { index ->
@@ -257,12 +257,12 @@ fun SettingsScreen(
             item {
                 SliderRow(
                     label = "暗幕の不透明度",
-                    value = settings.scrimOpacityPercent.toFloat(),
-                    valueRange = 0f..100f,
-                    valueText = { "${it.toInt()}%" },
+                    value = settings.scrimOpacity,
+                    valueRange = 0f..1f,
+                    valueText = { "${(it * 100).toInt()}%" },
                     foreground = foreground,
                 ) { value ->
-                    viewModel.updateSettings { it.copy(scrimOpacityPercent = value.toInt()) }
+                    viewModel.updateSettings { it.copy(scrimOpacity = value) }
                 }
             }
             item {
@@ -342,12 +342,12 @@ fun SettingsScreen(
             item {
                 SliderRow(
                     label = "ドロップシャドウの強さ",
-                    value = settings.shadowStrengthPercent.toFloat(),
-                    valueRange = 0f..100f,
-                    valueText = { "${it.toInt()}%" },
+                    value = settings.shadowStrength,
+                    valueRange = 0f..1f,
+                    valueText = { "${(it * 100).toInt()}%" },
                     foreground = foreground,
                 ) { value ->
-                    viewModel.updateSettings { it.copy(shadowStrengthPercent = value.toInt()) }
+                    viewModel.updateSettings { it.copy(shadowStrength = value) }
                 }
             }
 

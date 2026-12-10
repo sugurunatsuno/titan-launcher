@@ -159,7 +159,7 @@ fun AppListScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.Black.copy(alpha = settings.scrimOpacityPercent / 100f))
+            .background(Color.Black.copy(alpha = settings.scrimOpacity))
             .onPreviewKeyEvent { event ->
                 if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                 if (onNavigationKey(event.key)) return@onPreviewKeyEvent true
