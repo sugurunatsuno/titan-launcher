@@ -1,5 +1,10 @@
 package jp.sugurunatsuno.titanlauncher.ui
 
+import android.annotation.SuppressLint
+import android.content.Context
+import android.content.pm.LauncherApps
+import android.os.UserManager
+import android.util.LruCache
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -30,6 +35,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -38,6 +44,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
@@ -59,6 +66,8 @@ import androidx.core.graphics.drawable.toBitmap
 import jp.sugurunatsuno.titanlauncher.data.AppEntry
 import jp.sugurunatsuno.titanlauncher.data.AppSearch
 import jp.sugurunatsuno.titanlauncher.data.LauncherSettings
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
  * Vertical app list over a translucent scrim (SPEC Phase 1).
@@ -459,17 +468,68 @@ private fun AppListRow(
     }
 }
 
+/**
+ * Icon of [entry], decoded off the main thread the first time the row is shown.
+ *
+ * The Compose check cannot resolve `value`'s setter in this toolchain and
+ * reports ProduceStateDoesNotAssignValue even though every branch assigns it,
+ * hence the suppression.
+ */
+@SuppressLint("ProduceStateDoesNotAssignValue")
 @Composable
-private fun rememberAppIcon(entry: AppEntry): androidx.compose.ui.graphics.ImageBitmap? {
+private fun rememberAppIcon(entry: AppEntry): ImageBitmap? {
     val context = LocalContext.current
-    return remember(entry.key) {
+    val state by produceState(initialValue = appIconCache.get(entry.key), entry.key) {
+        val cached = appIconCache.get(entry.key)
+        if (cached != null) {
+            value = cached
+        } else {
+            val decoded = withContext(Dispatchers.IO) { decodeAppIcon(context, entry) }
+            if (decoded != null) {
+                appIconCache.put(entry.key, decoded)
+                value = decoded
+            }
+        }
+    }
+    return state
+}
+
+/** Decoded launcher icons by [AppEntry.key], so scrolling never re-decodes. */
+private val appIconCache = LruCache<String, ImageBitmap>(64)
+
+private const val ICON_SIZE_PX = 96
+
+/**
+ * Decodes [entry]'s icon; call from a background dispatcher.
+ *
+ * [LauncherApps.getActivityList] resolves the activity inside the app's own
+ * profile and `getBadgedIcon` applies the work-profile badge, which
+ * [android.content.pm.PackageManager] (current profile only) cannot do — it
+ * stays as the fallback for user handles that no longer resolve.
+ */
+private fun decodeAppIcon(context: Context, entry: AppEntry): ImageBitmap? {
+    val user = context.getSystemService(UserManager::class.java)
+        ?.getUserForSerialNumber(entry.userSerial.toLong())
+    val activityInfo = if (user == null) {
+        null
+    } else {
         try {
-            context.packageManager
-                .getActivityIcon(entry.componentName)
-                .toBitmap(96, 96)
-                .asImageBitmap()
+            context.getSystemService(LauncherApps::class.java)
+                ?.getActivityList(entry.packageName, user)
+                ?.firstOrNull { it.componentName == entry.componentName }
         } catch (e: Exception) {
             null
         }
+    }
+    val drawable = activityInfo?.getBadgedIcon(0)
+        ?: try {
+            context.packageManager.getActivityIcon(entry.componentName)
+        } catch (e: Exception) {
+            null
+        }
+    return try {
+        drawable?.toBitmap(ICON_SIZE_PX, ICON_SIZE_PX)?.asImageBitmap()
+    } catch (e: Exception) {
+        null
     }
 }

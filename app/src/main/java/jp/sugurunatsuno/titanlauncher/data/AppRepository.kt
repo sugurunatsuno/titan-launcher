@@ -18,6 +18,7 @@ import java.util.Locale
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -36,14 +37,19 @@ class AppRepository(
     private val excludeOwnPackage: Boolean = true,
 ) {
 
-    private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
+    /**
+     * Scope owned by [startObserving] and cancelled by [stopObserving]. Null
+     * while not observing, so a later [startObserving] recreates a live scope
+     * instead of reusing a cancelled one.
+     */
+    private var scope: CoroutineScope? = null
 
     private val _apps = MutableStateFlow<List<AppEntry>>(emptyList())
 
     /** Launchable apps, refreshed by [refreshApps] and the [LauncherApps.Callback]. */
     val apps: StateFlow<List<AppEntry>> = _apps.asStateFlow()
 
-    private val appsCallback = createCallback { scope.launch { refreshApps() } }
+    private val appsCallback = createCallback { scope?.launch { refreshApps() } }
 
     private val launcherApps: LauncherApps?
         get() = context.getSystemService(LauncherApps::class.java)
@@ -112,13 +118,21 @@ class AppRepository(
 
     /** Initial load plus [LauncherApps.Callback]-driven [apps] updates. */
     fun startObserving() {
-        scope.launch { refreshApps() }
+        if (scope != null) return
+        val observingScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
+        scope = observingScope
+        observingScope.launch { refreshApps() }
         registerCallback(appsCallback)
     }
 
-    /** Stops the callback-driven updates started by [startObserving]. */
+    /**
+     * Stops the callback-driven updates started by [startObserving] and cancels
+     * the scope behind them, so no task or child job outlives the observation.
+     */
     fun stopObserving() {
         unregisterCallback(appsCallback)
+        scope?.cancel()
+        scope = null
     }
 
     /**
