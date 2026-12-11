@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -130,6 +131,7 @@ fun SettingsScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .systemBarsPadding()
+                .displayCutoutPadding()
                 .padding(horizontal = 20.dp),
         ) {
             item {
@@ -489,6 +491,11 @@ fun SettingsScreen(
                     foreground = foreground,
                 ) { value ->
                     viewModel.updateSettings { it.copy(shadowStrength = value) }
+                }
+            }
+            item {
+                SwitchRow("ステータスバーを隠す", settings.hideStatusBar, foreground) { checked ->
+                    viewModel.updateSettings { it.copy(hideStatusBar = checked) }
                 }
             }
 

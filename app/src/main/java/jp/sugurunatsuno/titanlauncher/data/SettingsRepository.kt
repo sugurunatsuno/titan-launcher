@@ -115,6 +115,9 @@ class SettingsRepository(context: Context) {
     suspend fun setShadowStrength(strength: Float) =
         updateSettings { it.copy(shadowStrength = strength) }
 
+    suspend fun setHideStatusBar(hidden: Boolean) =
+        updateSettings { it.copy(hideStatusBar = hidden) }
+
     // ---- Behaviour ----
 
     suspend fun setTypeToSearch(enabled: Boolean) =
@@ -152,6 +155,7 @@ class SettingsRepository(context: Context) {
                 TextColorMode.valueOf(this[TextColorModeKey] ?: "")
             }.getOrDefault(defaults.textColorMode),
             shadowStrength = this[ShadowStrengthKey] ?: defaults.shadowStrength,
+            hideStatusBar = this[HideStatusBarKey] ?: defaults.hideStatusBar,
             typeToSearch = this[TypeToSearchKey] ?: defaults.typeToSearch,
             autoLaunchSingleMatch = this[AutoLaunchSingleMatchKey] ?: defaults.autoLaunchSingleMatch,
             showAppsButton = this[ShowAppsButtonKey] ?: defaults.showAppsButton,
@@ -173,6 +177,7 @@ class SettingsRepository(context: Context) {
         this[ScrimAlphaKey] = settings.scrimAlpha
         this[TextColorModeKey] = settings.textColorMode.name
         this[ShadowStrengthKey] = settings.shadowStrength
+        this[HideStatusBarKey] = settings.hideStatusBar
         this[TypeToSearchKey] = settings.typeToSearch
         this[AutoLaunchSingleMatchKey] = settings.autoLaunchSingleMatch
         this[ShowAppsButtonKey] = settings.showAppsButton
@@ -195,6 +200,7 @@ class SettingsRepository(context: Context) {
         val ScrimAlphaKey = floatPreferencesKey("scrim_opacity")
         val TextColorModeKey = stringPreferencesKey("text_color_mode")
         val ShadowStrengthKey = floatPreferencesKey("shadow_strength")
+        val HideStatusBarKey = booleanPreferencesKey("hide_status_bar")
         val TypeToSearchKey = booleanPreferencesKey("type_to_search")
         val AutoLaunchSingleMatchKey = booleanPreferencesKey("auto_launch_single_match")
         val ShowAppsButtonKey = booleanPreferencesKey("show_apps_button")

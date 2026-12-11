@@ -65,6 +65,7 @@ data class LauncherSettings(
     // Appearance
     val textColorMode: TextColorMode = TextColorMode.WHITE,
     val shadowStrength: Float = 0.6f,
+    val hideStatusBar: Boolean = true,
 
     // Behaviour
     val typeToSearch: Boolean = true,

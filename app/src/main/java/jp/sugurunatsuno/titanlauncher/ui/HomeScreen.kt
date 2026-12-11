@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -44,6 +45,7 @@ import androidx.compose.ui.input.key.utf16CodePoint
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -93,8 +95,11 @@ fun HomeScreen(
     // otherwise a lone key-up (Esc, an arrow, the character that opened the app
     // list) reaches the app list or the system and repeats the action.
     val consumedKeyDowns = remember { mutableSetOf<Key>() }
+    val windowInfo = LocalWindowInfo.current
 
-    LaunchedEffect(Unit) { focusRequester.requestFocus() }
+    LaunchedEffect(windowInfo.isWindowFocused) {
+        if (windowInfo.isWindowFocused) focusRequester.requestFocus()
+    }
 
     // Wallpaper is shown through the window (windowShowWallpaper="true"); keep
     // it centred so the layout above never scrolls the picture.
@@ -169,6 +174,7 @@ fun HomeScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .systemBarsPadding()
+                .displayCutoutPadding()
                 .padding(horizontal = 20.dp),
         ) {
             val widget: @Composable () -> Unit = {

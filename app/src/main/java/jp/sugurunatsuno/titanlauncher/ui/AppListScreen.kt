@@ -10,11 +10,13 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -42,6 +44,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Shadow
@@ -56,12 +59,19 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.key.utf16CodePoint
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.graphics.drawable.toBitmap
@@ -165,9 +175,39 @@ fun AppListScreen(
     }
 
     // The search bar takes the keyboard as soon as the screen is shown.
-    LaunchedEffect(Unit) {
+    val windowInfo = LocalWindowInfo.current
+    LaunchedEffect(windowInfo.isWindowFocused, settings.typeToSearch) {
+        if (!windowInfo.isWindowFocused) return@LaunchedEffect
         if (settings.typeToSearch) fieldFocusRequester.requestFocus()
         else rootFocusRequester.requestFocus()
+    }
+
+    val swipeDownThresholdPx = with(LocalDensity.current) { 48.dp.toPx() }
+    val swipeDownToCloseConnection = remember(swipeDownThresholdPx, onClose) {
+        var overscrollDown = 0f
+        object : NestedScrollConnection {
+            override fun onPostScroll(
+                consumed: Offset,
+                available: Offset,
+                source: NestedScrollSource,
+            ): Offset {
+                if (source == NestedScrollSource.UserInput && available.y > 0f) {
+                    overscrollDown += available.y
+                    if (overscrollDown >= swipeDownThresholdPx) {
+                        overscrollDown = 0f
+                        onClose()
+                    }
+                } else if (consumed.y != 0f || available.y < 0f) {
+                    overscrollDown = 0f
+                }
+                return Offset.Zero
+            }
+
+            override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
+                overscrollDown = 0f
+                return Velocity.Zero
+            }
+        }
     }
 
     fun onNavigationKey(key: Key, imeComposing: Boolean): Boolean {
@@ -192,6 +232,29 @@ fun AppListScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(Color.Black.copy(alpha = settings.scrimAlpha))
+            .nestedScroll(swipeDownToCloseConnection)
+            .pointerInput(swipeDownThresholdPx, onClose) {
+                var dragged = 0f
+                detectVerticalDragGestures(
+                    onDragStart = { dragged = 0f },
+                    onDragCancel = { dragged = 0f },
+                    onDragEnd = {
+                        if (dragged >= swipeDownThresholdPx) onClose()
+                        dragged = 0f
+                    },
+                ) { change, dragAmount ->
+                    if (dragAmount > 0f) {
+                        dragged += dragAmount
+                        if (dragged >= swipeDownThresholdPx) {
+                            change.consume()
+                            dragged = 0f
+                            onClose()
+                        }
+                    } else {
+                        dragged = 0f
+                    }
+                }
+            }
             .onPreviewKeyEvent { event ->
                 // While a row's menu popup is open it owns the keyboard: letting
                 // Esc through here would close the screen instead of the menu.
@@ -244,6 +307,7 @@ fun AppListScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .systemBarsPadding()
+                .displayCutoutPadding()
                 .padding(horizontal = 16.dp),
         ) {
             Row(
@@ -338,6 +402,15 @@ fun AppListScreen(
                         .clickable { onOpenSettings() }
                         .padding(8.dp),
                 )
+                Text(
+                    text = "戻る",
+                    color = foreground,
+                    fontSize = 15.sp,
+                    style = TextStyle(shadow = shadow),
+                    modifier = Modifier
+                        .clickable { onClose() }
+                        .padding(8.dp),
+                )
             }
 
             if (filtered.isEmpty()) {
@@ -381,7 +454,7 @@ fun AppListScreen(
             }
 
             Text(
-                text = "↑↓ 選択 ・ Enter 起動 ・ Esc ホームへ ・ 長押しでメニュー",
+                text = "↑↓ 選択 ・ Enter 起動 ・ 下スワイプ/戻るでホームへ ・ 長押しでメニュー",
                 color = foreground.copy(alpha = 0.55f),
                 fontSize = 11.sp,
                 style = TextStyle(shadow = shadow),

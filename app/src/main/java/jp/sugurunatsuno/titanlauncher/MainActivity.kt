@@ -10,7 +10,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.ViewModelProvider
+import jp.sugurunatsuno.titanlauncher.ui.KeyboardNavigation
 import jp.sugurunatsuno.titanlauncher.ui.LauncherApp
 import jp.sugurunatsuno.titanlauncher.ui.LauncherScreen
 import jp.sugurunatsuno.titanlauncher.ui.LauncherViewModel
@@ -28,6 +31,7 @@ import jp.sugurunatsuno.titanlauncher.ui.pinWallpaperToCentre
 class MainActivity : ComponentActivity() {
 
     private var launcherViewModel: LauncherViewModel? = null
+    private val consumedHomeKeyCodes = mutableSetOf<Int>()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -59,23 +63,55 @@ class MainActivity : ComponentActivity() {
     }
 
     /**
-     * Esc fallback for the physical keyboard. The screens handle Esc in
-     * `onPreviewKeyEvent` while one of their focusables owns the keyboard, but
-     * a key press that reaches the activity unhandled (nothing focused yet, or
-     * focus parked outside the launcher's nodes) would otherwise be dropped by
-     * the framework. Consume it here too: sub-screens clear the query and jump
-     * home, the home screen swallows it (SPEC: `Esc`/`◁` never leaves the
-     * launcher). Back (◁) is already covered by `BackHandler`.
+     * Activity-level keyboard fallback for physical keyboards.
+     *
+     * - `KEYCODE_ESCAPE`: sub-screens return home; Home swallows it.
+     * - On Home (`LauncherScreen.Home`), if Compose focus was not yet attached
+     *   to the home Box, navigation keys (↑/↓/PgDn/Enter) and alphanumeric
+     *   type-to-search keys still open the app list immediately.
      */
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        val viewModel = launcherViewModel
         if (keyCode == KeyEvent.KEYCODE_ESCAPE) {
-            val viewModel = launcherViewModel
             if (viewModel != null && viewModel.screen.value != LauncherScreen.Home) {
                 viewModel.goHome()
             }
             return true
         }
+        if (viewModel != null && viewModel.screen.value == LauncherScreen.Home) {
+            when (keyCode) {
+                KeyEvent.KEYCODE_DPAD_DOWN,
+                KeyEvent.KEYCODE_DPAD_UP,
+                KeyEvent.KEYCODE_PAGE_DOWN,
+                KeyEvent.KEYCODE_ENTER,
+                KeyEvent.KEYCODE_NUMPAD_ENTER -> {
+                    consumedHomeKeyCodes += keyCode
+                    viewModel.openAppList("")
+                    return true
+                }
+                else -> {
+                    val hasCommandModifier =
+                        event.isCtrlPressed || event.isAltPressed || event.isMetaPressed
+                    val codePoint = event.getUnicodeChar(event.metaState)
+                    if (KeyboardNavigation.isTypeToSearchTrigger(
+                            enabled = viewModel.settings.value.typeToSearch,
+                            hasCommandModifier = hasCommandModifier,
+                            codePoint = codePoint,
+                        )
+                    ) {
+                        consumedHomeKeyCodes += keyCode
+                        viewModel.openAppList(codePoint.toChar().toString())
+                        return true
+                    }
+                }
+            }
+        }
         return super.onKeyDown(keyCode, event)
+    }
+
+    override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean {
+        if (consumedHomeKeyCodes.remove(keyCode)) return true
+        return super.onKeyUp(keyCode, event)
     }
 
     override fun onResume() {
@@ -99,6 +135,13 @@ class MainActivity : ComponentActivity() {
         super.onWindowFocusChanged(hasFocus)
         if (hasFocus) {
             pinWallpaperToCentre(window.decorView)
+            if (launcherViewModel?.settings?.value?.hideStatusBar == true) {
+                WindowCompat.getInsetsController(window, window.decorView).apply {
+                    systemBarsBehavior =
+                        WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                    hide(WindowInsetsCompat.Type.statusBars())
+                }
+            }
         }
     }
 }

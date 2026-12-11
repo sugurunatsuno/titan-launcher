@@ -11,6 +11,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import jp.sugurunatsuno.titanlauncher.data.AppSearch
 import jp.sugurunatsuno.titanlauncher.data.TextColorMode
@@ -33,16 +35,24 @@ fun LauncherApp(viewModel: LauncherViewModel) {
     val now by viewModel.now.collectAsStateWithLifecycle()
     val batteryPercent by viewModel.batteryPercent.collectAsStateWithLifecycle()
 
-    // Status/navigation bar icon tint follows the text colour: dark icons on
-    // light wallpapers (black text mode), light icons otherwise.
+    // Status/navigation bar icon tint follows the text colour, and the status
+    // bar itself is hidden in immersive mode (default on) so the wallpaper and
+    // built-in clock/battery stay uncluttered.
     val view = LocalView.current
     if (!view.isInEditMode) {
-        LaunchedEffect(settings.textColorMode) {
+        LaunchedEffect(settings.textColorMode, settings.hideStatusBar) {
             val window = (view.context as? Activity)?.window ?: return@LaunchedEffect
             val lightBars = settings.textColorMode == TextColorMode.BLACK
             WindowCompat.getInsetsController(window, view).apply {
                 isAppearanceLightStatusBars = lightBars
                 isAppearanceLightNavigationBars = lightBars
+                systemBarsBehavior =
+                    WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                if (settings.hideStatusBar) {
+                    hide(WindowInsetsCompat.Type.statusBars())
+                } else {
+                    show(WindowInsetsCompat.Type.statusBars())
+                }
             }
         }
     }
