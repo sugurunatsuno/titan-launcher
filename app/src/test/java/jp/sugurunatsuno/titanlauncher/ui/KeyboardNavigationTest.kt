@@ -74,6 +74,36 @@ class KeyboardNavigationTest {
         )
     }
 
+    @Test
+    fun resolveTypeToSearchCharFallsBackWhenUnicodeIsZero() {
+        assertEquals(
+            'a',
+            KeyboardNavigation.resolveTypeToSearchChar(
+                enabled = true,
+                hasCommandModifier = false,
+                unicodeCodePoint = 0,
+                fallbackChar = 'a',
+            ),
+        )
+        assertEquals(
+            'K',
+            KeyboardNavigation.resolveTypeToSearchChar(
+                enabled = true,
+                hasCommandModifier = false,
+                unicodeCodePoint = 'K'.code,
+                fallbackChar = 'k',
+            ),
+        )
+        assertNull(
+            KeyboardNavigation.resolveTypeToSearchChar(
+                enabled = true,
+                hasCommandModifier = true,
+                unicodeCodePoint = 0,
+                fallbackChar = 'a',
+            ),
+        )
+    }
+
     // ---- selection movement ----
 
     @Test

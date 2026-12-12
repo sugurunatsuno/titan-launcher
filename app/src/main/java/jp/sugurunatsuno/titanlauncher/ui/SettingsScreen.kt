@@ -116,8 +116,6 @@ fun SettingsScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(settings.panelColor())
-            .focusRequester(focusRequester)
-            .focusable()
             .onPreviewKeyEvent { event ->
                 if (event.type == KeyEventType.KeyDown && event.key == Key.Escape) {
                     onClose()
@@ -125,7 +123,9 @@ fun SettingsScreen(
                 } else {
                     false
                 }
-            },
+            }
+            .focusRequester(focusRequester)
+            .focusable(),
     ) {
         LazyColumn(
             modifier = Modifier
@@ -223,7 +223,7 @@ fun SettingsScreen(
                 SliderRow(
                     label = "上下の余白",
                     value = settings.widgetVerticalPaddingDp.toFloat(),
-                    valueRange = 0f..32f,
+                    valueRange = 0f..96f,
                     valueText = { "${it.toInt()}dp" },
                     foreground = foreground,
                     onValueChange = { previewPadding = it.toInt() },
@@ -361,6 +361,28 @@ fun SettingsScreen(
             item {
                 SwitchRow("アイコンを表示", settings.showAppIcons, foreground) { checked ->
                     viewModel.updateSettings { it.copy(showAppIcons = checked) }
+                }
+            }
+            item {
+                SliderRow(
+                    label = "一覧の文字サイズ",
+                    value = settings.appListTextSizeSp,
+                    valueRange = 14f..28f,
+                    valueText = { "${it.toInt()}sp" },
+                    foreground = foreground,
+                ) { value ->
+                    viewModel.updateSettings { it.copy(appListTextSizeSp = value) }
+                }
+            }
+            item {
+                SliderRow(
+                    label = "一覧の行の上下余白",
+                    value = settings.appListRowPaddingDp.toFloat(),
+                    valueRange = 4f..24f,
+                    valueText = { "${it.toInt()}dp" },
+                    foreground = foreground,
+                ) { value ->
+                    viewModel.updateSettings { it.copy(appListRowPaddingDp = value.toInt()) }
                 }
             }
             item {

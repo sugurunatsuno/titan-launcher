@@ -59,27 +59,35 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        consumedHomeKeyCodes.clear()
         launcherViewModel?.goHome()
     }
 
     /**
-     * Activity-level keyboard fallback for physical keyboards.
+     * Activity-level keyboard hook for physical keyboards.
      *
-     * - `KEYCODE_ESCAPE`: sub-screens return home; Home swallows it.
-     * - On Home (`LauncherScreen.Home`), if Compose focus was not yet attached
-     *   to the home Box, navigation keys (↑/↓/PgDn/Enter) and alphanumeric
-     *   type-to-search keys still open the app list immediately.
+     * Intercepts home-screen navigation and type-to-search keys in
+     * [dispatchKeyEvent] before Compose touch-mode / focus routing can drop
+     * them. Every consumed key-down is paired with its key-up (even after the
+     * screen switches to [LauncherScreen.AppList]) so the initial character is
+     * never duplicated into the search field.
      */
-    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
-        val viewModel = launcherViewModel
-        if (keyCode == KeyEvent.KEYCODE_ESCAPE) {
-            if (viewModel != null && viewModel.screen.value != LauncherScreen.Home) {
-                viewModel.goHome()
-            }
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        val keyCode = event.keyCode
+        if (event.action == KeyEvent.ACTION_UP && consumedHomeKeyCodes.remove(keyCode)) {
             return true
         }
-        if (viewModel != null && viewModel.screen.value == LauncherScreen.Home) {
+        val viewModel = launcherViewModel
+        if (viewModel != null &&
+            viewModel.screen.value == LauncherScreen.Home &&
+            event.action == KeyEvent.ACTION_DOWN
+        ) {
+            if (keyCode in consumedHomeKeyCodes) return true
             when (keyCode) {
+                KeyEvent.KEYCODE_ESCAPE -> {
+                    consumedHomeKeyCodes += keyCode
+                    return true
+                }
                 KeyEvent.KEYCODE_DPAD_DOWN,
                 KeyEvent.KEYCODE_DPAD_UP,
                 KeyEvent.KEYCODE_PAGE_DOWN,
@@ -92,26 +100,52 @@ class MainActivity : ComponentActivity() {
                 else -> {
                     val hasCommandModifier =
                         event.isCtrlPressed || event.isAltPressed || event.isMetaPressed
-                    val codePoint = event.getUnicodeChar(event.metaState)
-                    if (KeyboardNavigation.isTypeToSearchTrigger(
-                            enabled = viewModel.settings.value.typeToSearch,
-                            hasCommandModifier = hasCommandModifier,
-                            codePoint = codePoint,
-                        )
-                    ) {
+                    val ch = KeyboardNavigation.resolveTypeToSearchChar(
+                        enabled = viewModel.settings.value.typeToSearch,
+                        hasCommandModifier = hasCommandModifier,
+                        unicodeCodePoint = event.getUnicodeChar(event.metaState),
+                        fallbackChar = keyCodeToAsciiChar(keyCode, event.isShiftPressed),
+                    )
+                    if (ch != null) {
                         consumedHomeKeyCodes += keyCode
-                        viewModel.openAppList(codePoint.toChar().toString())
+                        viewModel.openAppList(ch.toString())
                         return true
                     }
                 }
             }
         }
+        return super.dispatchKeyEvent(event)
+    }
+
+    /**
+     * Esc fallback for sub-screens when no Compose popup or focusable handled
+     * it first.
+     */
+    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        val viewModel = launcherViewModel
+        if (keyCode == KeyEvent.KEYCODE_ESCAPE) {
+            if (viewModel != null && viewModel.screen.value != LauncherScreen.Home) {
+                viewModel.goHome()
+            }
+            return true
+        }
         return super.onKeyDown(keyCode, event)
     }
 
-    override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean {
-        if (consumedHomeKeyCodes.remove(keyCode)) return true
-        return super.onKeyUp(keyCode, event)
+    override fun onPause() {
+        consumedHomeKeyCodes.clear()
+        super.onPause()
+    }
+
+    private fun keyCodeToAsciiChar(keyCode: Int, shifted: Boolean): Char? = when (keyCode) {
+        in KeyEvent.KEYCODE_A..KeyEvent.KEYCODE_Z -> {
+            val base = if (shifted) 'A' else 'a'
+            (base.code + (keyCode - KeyEvent.KEYCODE_A)).toChar()
+        }
+        in KeyEvent.KEYCODE_0..KeyEvent.KEYCODE_9 -> {
+            if (shifted) null else ('0'.code + (keyCode - KeyEvent.KEYCODE_0)).toChar()
+        }
+        else -> null
     }
 
     override fun onResume() {

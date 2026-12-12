@@ -29,6 +29,26 @@ object KeyboardNavigation {
     ): Boolean = enabled && !hasCommandModifier && isTypeToSearchChar(codePoint)
 
     /**
+     * Resolves the initial search character for a home-screen key-down.
+     *
+     * Prefers [unicodeCodePoint] when it is an ASCII letter or digit, and
+     * falls back to [fallbackChar] (derived from the physical keycode such as
+     * `KEYCODE_A`..`KEYCODE_Z`) when the device keymap/IME state reports 0 or a
+     * non-ASCII code point.
+     */
+    fun resolveTypeToSearchChar(
+        enabled: Boolean,
+        hasCommandModifier: Boolean,
+        unicodeCodePoint: Int,
+        fallbackChar: Char? = null,
+    ): Char? {
+        if (!enabled || hasCommandModifier) return null
+        if (isTypeToSearchChar(unicodeCodePoint)) return unicodeCodePoint.toChar()
+        if (fallbackChar != null && isTypeToSearchChar(fallbackChar.code)) return fallbackChar
+        return null
+    }
+
+    /**
      * True when a key should append its character to the query while the query
      * field is unfocused. Letters typed with Ctrl/Alt/Meta are shortcuts
      * (e.g. Ctrl+A), not text.

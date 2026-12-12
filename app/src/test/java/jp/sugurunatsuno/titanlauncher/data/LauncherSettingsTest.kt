@@ -39,6 +39,8 @@ class LauncherSettingsTest {
         assertEquals(emptySet<String>(), defaults.hiddenApps)
         assertTrue(defaults.showAppIcons)
         assertEquals(0.78f, defaults.scrimAlpha, 0f)
+        assertEquals(19f, defaults.appListTextSizeSp, 0f)
+        assertEquals(12, defaults.appListRowPaddingDp)
     }
 
     @Test

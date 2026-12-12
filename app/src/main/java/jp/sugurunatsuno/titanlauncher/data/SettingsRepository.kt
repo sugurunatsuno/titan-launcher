@@ -107,6 +107,12 @@ class SettingsRepository(context: Context) {
     suspend fun setScrimAlpha(alpha: Float) =
         updateSettings { it.copy(scrimAlpha = alpha) }
 
+    suspend fun setAppListTextSizeSp(sizeSp: Float) =
+        updateSettings { it.copy(appListTextSizeSp = sizeSp) }
+
+    suspend fun setAppListRowPaddingDp(paddingDp: Int) =
+        updateSettings { it.copy(appListRowPaddingDp = paddingDp) }
+
     // ---- Appearance ----
 
     suspend fun setTextColorMode(mode: TextColorMode) =
@@ -151,6 +157,8 @@ class SettingsRepository(context: Context) {
             hiddenApps = this[HiddenAppsKey].orEmpty(),
             showAppIcons = this[ShowAppIconsKey] ?: defaults.showAppIcons,
             scrimAlpha = this[ScrimAlphaKey] ?: defaults.scrimAlpha,
+            appListTextSizeSp = this[AppListTextSizeKey] ?: defaults.appListTextSizeSp,
+            appListRowPaddingDp = this[AppListRowPaddingKey] ?: defaults.appListRowPaddingDp,
             textColorMode = runCatching {
                 TextColorMode.valueOf(this[TextColorModeKey] ?: "")
             }.getOrDefault(defaults.textColorMode),
@@ -175,6 +183,8 @@ class SettingsRepository(context: Context) {
         this[HiddenAppsKey] = settings.hiddenApps
         this[ShowAppIconsKey] = settings.showAppIcons
         this[ScrimAlphaKey] = settings.scrimAlpha
+        this[AppListTextSizeKey] = settings.appListTextSizeSp
+        this[AppListRowPaddingKey] = settings.appListRowPaddingDp
         this[TextColorModeKey] = settings.textColorMode.name
         this[ShadowStrengthKey] = settings.shadowStrength
         this[HideStatusBarKey] = settings.hideStatusBar
@@ -198,6 +208,8 @@ class SettingsRepository(context: Context) {
         // Stored name predates the scrimAlpha rename; kept so existing installs
         // keep their value.
         val ScrimAlphaKey = floatPreferencesKey("scrim_opacity")
+        val AppListTextSizeKey = floatPreferencesKey("app_list_text_size_sp")
+        val AppListRowPaddingKey = intPreferencesKey("app_list_row_padding_dp")
         val TextColorModeKey = stringPreferencesKey("text_color_mode")
         val ShadowStrengthKey = floatPreferencesKey("shadow_strength")
         val HideStatusBarKey = booleanPreferencesKey("hide_status_bar")

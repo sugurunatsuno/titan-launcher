@@ -99,4 +99,34 @@ class AppFilterTest {
     fun emptyHiddenSetReturnsAll() {
         assertEquals(all, AppFilter.visibleApps(all, emptySet()))
     }
+
+    @Test
+    fun hiraganaMatchesKatakanaApps() {
+        val camera = AppEntry("カメラ", "com.android.camera", "Camera", 0)
+        val epic7 = AppEntry("エピックセブン", "com.stove.epic7.google", "Main", 0)
+        val apps = listOf(camera, epic7)
+
+        assertEquals(listOf(camera), AppFilter.filter(apps, "かめら"))
+        assertEquals(listOf(epic7), AppFilter.filter(apps, "えぴっく"))
+    }
+
+    @Test
+    fun romajiMatchesKatakanaAppsIncludingTrailingConsonant() {
+        val camera = AppEntry("カメラ", "com.android.camera", "Camera", 0)
+        val calendar = AppEntry("カレンダー", "com.google.android.calendar", "Calendar", 0)
+        val epic7 = AppEntry("エピックセブン", "com.stove.epic7.google", "Main", 0)
+        val map = AppEntry("マップ", "com.google.android.apps.maps", "Maps", 0)
+        val photo = AppEntry("フォト", "com.google.android.apps.photos", "Photos", 0)
+        val apps = listOf(camera, calendar, epic7, map, photo)
+
+        assertEquals(listOf(camera), AppFilter.filter(apps, "kam"))
+        assertEquals(listOf(camera), AppFilter.filter(apps, "kame"))
+        assertEquals(listOf(calendar), AppFilter.filter(apps, "karen"))
+        assertEquals(listOf(epic7), AppFilter.filter(apps, "epi"))
+        assertEquals(listOf(epic7), AppFilter.filter(apps, "epik"))
+        assertEquals(listOf(epic7), AppFilter.filter(apps, "epikk"))
+        assertEquals(listOf(epic7), AppFilter.filter(apps, "epikku"))
+        assertEquals(listOf(map), AppFilter.filter(apps, "mappu"))
+        assertEquals(listOf(photo), AppFilter.filter(apps, "fo"))
+    }
 }

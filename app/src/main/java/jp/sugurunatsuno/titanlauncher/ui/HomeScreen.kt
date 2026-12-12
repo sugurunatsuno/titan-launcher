@@ -2,6 +2,7 @@ package jp.sugurunatsuno.titanlauncher.ui
 
 import android.app.WallpaperManager
 import android.view.View
+import android.view.inputmethod.InputMethodManager
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -102,8 +103,13 @@ fun HomeScreen(
     }
 
     // Wallpaper is shown through the window (windowShowWallpaper="true"); keep
-    // it centred so the layout above never scrolls the picture.
-    LaunchedEffect(view) { pinWallpaperToCentre(view) }
+    // it centred so the layout above never scrolls the picture. Also dismiss
+    // any lingering IME session from the app list so the IME does not intercept
+    // hardware keys on Home.
+    LaunchedEffect(view) {
+        pinWallpaperToCentre(view)
+        dismissIme(view)
+    }
 
     fun onHomeKeyDown(event: KeyEvent): Boolean = when (event.key) {
         Key.DirectionDown, Key.DirectionUp, Key.PageDown,
@@ -133,8 +139,6 @@ fun HomeScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(Color.Transparent)
-            .focusRequester(focusRequester)
-            .focusable()
             .onPreviewKeyEvent { event ->
                 when (event.type) {
                     KeyEventType.KeyDown -> {
@@ -149,6 +153,8 @@ fun HomeScreen(
                     else -> false
                 }
             }
+            .focusRequester(focusRequester)
+            .focusable()
             .pointerInput(swipeUpThresholdPx) {
                 var dragged = 0f
                 detectVerticalDragGestures(
@@ -271,5 +277,15 @@ fun pinWallpaperToCentre(view: View) {
         wallpaperManager.setWallpaperOffsets(token, 0.5f, 0.5f)
     } catch (e: Exception) {
         // Best-effort only (see KDoc).
+    }
+}
+
+private fun dismissIme(view: View) {
+    try {
+        val imm = view.context.getSystemService(InputMethodManager::class.java) ?: return
+        val token = view.windowToken ?: return
+        imm.hideSoftInputFromWindow(token, 0)
+    } catch (e: Exception) {
+        // Best-effort only.
     }
 }

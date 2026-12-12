@@ -12,13 +12,17 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
@@ -26,6 +30,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -41,6 +46,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -308,12 +314,13 @@ fun AppListScreen(
                 .fillMaxSize()
                 .systemBarsPadding()
                 .displayCutoutPadding()
+                .imePadding()
                 .padding(horizontal = 16.dp),
         ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 10.dp, bottom = 4.dp),
+                    .padding(top = 10.dp, bottom = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 // Focusable root for the typeToSearch=off path: navigation
@@ -400,8 +407,9 @@ fun AppListScreen(
                     style = TextStyle(shadow = shadow),
                     modifier = Modifier
                         .clickable { onOpenSettings() }
-                        .padding(8.dp),
+                        .padding(horizontal = 10.dp, vertical = 10.dp),
                 )
+                Spacer(Modifier.width(4.dp))
                 Text(
                     text = "戻る",
                     color = foreground,
@@ -409,7 +417,7 @@ fun AppListScreen(
                     style = TextStyle(shadow = shadow),
                     modifier = Modifier
                         .clickable { onClose() }
-                        .padding(8.dp),
+                        .padding(horizontal = 10.dp, vertical = 10.dp),
                 )
             }
 
@@ -428,6 +436,8 @@ fun AppListScreen(
             } else {
                 LazyColumn(
                     state = listState,
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    contentPadding = PaddingValues(bottom = 8.dp),
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f),
@@ -438,6 +448,8 @@ fun AppListScreen(
                             isSelected = index == selectedIndex,
                             isPinned = entry.key in pinnedKeys,
                             showIcon = settings.showAppIcons,
+                            textSizeSp = settings.appListTextSizeSp,
+                            rowPaddingDp = settings.appListRowPaddingDp,
                             foreground = foreground,
                             shadow = shadow,
                             menuExpanded = menuEntryKey == entry.key,
@@ -471,6 +483,8 @@ private fun AppListRow(
     isSelected: Boolean,
     isPinned: Boolean,
     showIcon: Boolean,
+    textSizeSp: Float,
+    rowPaddingDp: Int,
     foreground: Color,
     shadow: Shadow,
     menuExpanded: Boolean,
@@ -480,12 +494,15 @@ private fun AppListRow(
     onHide: () -> Unit,
     onShowAppInfo: () -> Unit,
 ) {
+    val iconSize = (textSizeSp * 1.65f).coerceIn(28f, 44f).dp
     Box {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .clip(RoundedCornerShape(8.dp))
                 .background(
-                    if (isSelected) foreground.copy(alpha = 0.18f) else Color.Transparent,
+                    if (isSelected) foreground.copy(alpha = 0.22f) else Color.Transparent,
                 )
                 .combinedClickable(
                     interactionSource = remember { MutableInteractionSource() },
@@ -493,7 +510,7 @@ private fun AppListRow(
                     onClick = onClick,
                     onLongClick = { onMenuExpandedChange(true) },
                 )
-                .padding(horizontal = 8.dp, vertical = 6.dp),
+                .padding(horizontal = 10.dp, vertical = rowPaddingDp.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (showIcon) {
@@ -502,15 +519,15 @@ private fun AppListRow(
                     Image(
                         bitmap = icon,
                         contentDescription = null,
-                        modifier = Modifier.size(28.dp),
+                        modifier = Modifier.size(iconSize),
                     )
-                    Spacer(Modifier.width(10.dp))
+                    Spacer(Modifier.width(12.dp))
                 }
             }
             Text(
                 text = if (isPinned) "★ ${entry.label}" else entry.label,
                 color = foreground,
-                fontSize = 17.sp,
+                fontSize = textSizeSp.sp,
                 style = TextStyle(shadow = shadow),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,

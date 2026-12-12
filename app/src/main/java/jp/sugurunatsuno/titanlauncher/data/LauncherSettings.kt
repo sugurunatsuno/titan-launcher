@@ -61,6 +61,8 @@ data class LauncherSettings(
     val hiddenApps: Set<String> = emptySet(),
     val showAppIcons: Boolean = true,
     val scrimAlpha: Float = 0.78f,
+    val appListTextSizeSp: Float = 19f,
+    val appListRowPaddingDp: Int = 12,
 
     // Appearance
     val textColorMode: TextColorMode = TextColorMode.WHITE,
@@ -104,9 +106,11 @@ data class LauncherSettings(
         scrimAlpha = scrimAlpha.coerceIn(0f, 1f),
         shadowStrength = shadowStrength.coerceIn(0f, 1f),
         widgetClockTextSizeSp = widgetClockTextSizeSp.coerceIn(24f, 72f),
-        widgetVerticalPaddingDp = widgetVerticalPaddingDp.coerceIn(0, 32),
+        widgetVerticalPaddingDp = widgetVerticalPaddingDp.coerceIn(0, 96),
         pinnedTextSizeSp = pinnedTextSizeSp.coerceIn(10f, 32f),
         pinnedRowSpacingDp = pinnedRowSpacingDp.coerceIn(0, 16),
+        appListTextSizeSp = appListTextSizeSp.coerceIn(14f, 28f),
+        appListRowPaddingDp = appListRowPaddingDp.coerceIn(4, 24),
         pinnedApps = pinnedApps.map { it.trim() }.filter { it.isNotEmpty() }.distinct(),
         hiddenApps = hiddenApps.map { it.trim() }.filter { it.isNotEmpty() }.toSet(),
     )

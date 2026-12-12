@@ -26,7 +26,7 @@
             android:exported="true"
             android:launchMode="singleTask"
             android:stateNotNeeded="true"
-            android:windowSoftInputMode="adjustNothing">
+            android:windowSoftInputMode="adjustResize">
             <!-- HOME and LAUNCHER are separate filters: some OEM ROMs fail to
                  register a home app when both categories share one filter. -->
             <intent-filter>
